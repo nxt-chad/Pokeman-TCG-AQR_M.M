@@ -1,0 +1,2774 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>PokéVault TCG — Pack Opening & Collector Simulator</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <!-- Google Fonts: Inter & Cinzel/Rajdhani for TCG vibes -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Rajdhani:wght@600;700;800&display=swap" rel="stylesheet">
+  <!-- Tone.js for procedural crisp pack/card sound effects (no external URLs) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            display: ['Rajdhani', 'sans-serif'],
+          },
+          colors: {
+            slate: {
+              850: '#151e32',
+              900: '#0f172a',
+              950: '#090d16',
+            }
+          }
+        }
+      }
+    }
+  </script>
+
+  <style>
+    /* Custom TCG Card Foil, Holographic, and Animation Styles */
+    body {
+      background-color: #090d16;
+      color: #f8fafc;
+      overflow-x: hidden;
+    }
+
+    /* Rarity & Modifier Visual Effects */
+    .card-frame {
+      transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 0.25s ease;
+      position: relative;
+      overflow: hidden;
+    }
+    .card-frame:hover {
+      transform: translateY(-6px) scale(1.02);
+      z-index: 10;
+    }
+
+    /* EX Metallic Foil (2x) */
+    .mod-ex {
+      border: 2px solid #94a3b8;
+      box-shadow: 0 0 15px rgba(148, 163, 184, 0.35), inset 0 0 12px rgba(226, 232, 240, 0.2);
+      background: linear-gradient(135deg, #1e293b 0%, #334155 45%, #1e293b 55%, #0f172a 100%);
+    }
+    .mod-ex::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(115deg, transparent 25%, rgba(255, 255, 255, 0.22) 45%, rgba(255, 255, 255, 0.05) 55%, transparent 75%);
+      pointer-events: none;
+    }
+
+    /* Shiny Iridescent Border & Sparkle (7x) */
+    .mod-shiny {
+      border: 2px solid #38bdf8;
+      box-shadow: 0 0 22px rgba(56, 189, 248, 0.55), inset 0 0 16px rgba(125, 211, 252, 0.3);
+      background: linear-gradient(135deg, #0c4a6e 0%, #1e1b4b 50%, #0f172a 100%);
+    }
+    .mod-shiny::after {
+      content: "";
+      position: absolute;
+      inset: -50%;
+      background: conic-gradient(from 0deg, transparent, rgba(56, 189, 248, 0.28), transparent, rgba(168, 85, 247, 0.28), transparent);
+      animation: spinHolo 6s linear infinite;
+      pointer-events: none;
+    }
+
+    /* Shiny EX Gold/Rainbow Holographic Border (14x) */
+    .mod-shiny-ex {
+      border: 2.5px solid #fbbf24;
+      box-shadow: 0 0 30px rgba(251, 191, 36, 0.75), 0 0 15px rgba(236, 72, 153, 0.5);
+      background: linear-gradient(135deg, #451a03 0%, #3b0764 48%, #1e1b4b 100%);
+    }
+    .mod-shiny-ex::after {
+      content: "";
+      position: absolute;
+      inset: -50%;
+      background: conic-gradient(
+        from 45deg,
+        rgba(251, 191, 36, 0.35),
+        rgba(244, 63, 94, 0.35),
+        rgba(168, 85, 247, 0.35),
+        rgba(56, 189, 248, 0.35),
+        rgba(52, 211, 153, 0.35),
+        rgba(251, 191, 36, 0.35)
+      );
+      animation: spinHolo 3.5s linear infinite;
+      pointer-events: none;
+    }
+
+    @keyframes spinHolo {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+
+    /* Card Flip Reveal Animation */
+    @keyframes popReveal {
+      0% { transform: scale(0.75) rotateY(90deg); opacity: 0; }
+      70% { transform: scale(1.05) rotateY(0deg); opacity: 1; }
+      100% { transform: scale(1) rotateY(0deg); opacity: 1; }
+    }
+    .animate-reveal {
+      animation: popReveal 0.42s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    /* Pack Shake Animation */
+    @keyframes packShake {
+      0%, 100% { transform: rotate(0deg) scale(1); }
+      20% { transform: rotate(-4deg) scale(1.03); }
+      40% { transform: rotate(4deg) scale(1.03); }
+      60% { transform: rotate(-3deg) scale(1.04); }
+      80% { transform: rotate(3deg) scale(1.04); }
+    }
+    .pack-shaking {
+      animation: packShake 0.45s ease-in-out;
+    }
+
+    /* Interactive Sealed Pack Wrapper & Tear Seam */
+    .sealed-pack-foil {
+      background: linear-gradient(135deg, #1e293b 0%, #0f172a 45%, #1e1b4b 100%);
+      box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.8), inset 0 0 25px rgba(251, 191, 36, 0.25);
+      transition: transform 0.2s ease, box-shadow 0.2s ease;
+    }
+    .sealed-pack-foil:hover {
+      transform: translateY(-4px) scale(1.015);
+      box-shadow: 0 25px 55px -10px rgba(251, 191, 36, 0.35), inset 0 0 30px rgba(251, 191, 36, 0.35);
+    }
+    @keyframes packTearTop {
+      0% { transform: translateY(0) rotate(0deg); opacity: 1; }
+      100% { transform: translateY(-70px) rotate(-14deg) scale(1.08); opacity: 0; }
+    }
+    .tearing-top {
+      animation: packTearTop 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    @keyframes stackSlideOut {
+      0% { transform: translateX(0) rotate(0deg) scale(1); opacity: 1; }
+      100% { transform: translateX(135%) rotate(16deg) scale(0.92); opacity: 0; }
+    }
+    .card-sliding-out {
+      animation: stackSlideOut 0.32s cubic-bezier(0.4, 0, 0.2, 1) forwards;
+    }
+
+    /* ===== Rarity celebrations (Starter / Legendary / Mythical) ===== */
+    #rarity-fx { position: fixed; inset: 0; z-index: 9999; overflow: hidden; display: none; align-items: center; justify-content: center; }
+    #rarity-fx.active { display: flex; }
+    #rarity-fx.fx-passive { pointer-events: none; }
+    #rarity-fx.fx-blocking { cursor: pointer; }
+    #rarity-fx .fx-layer { position: absolute; inset: 0; pointer-events: none; }
+    #rarity-fx .fx-dim { opacity: 0; animation: fxDim var(--dur) ease-in-out forwards; }
+    #rarity-fx .fx-flash { opacity: 0; animation: fxFlash 0.9s ease-out forwards; }
+    #rarity-fx .fx-bolt { opacity: 0; animation: fxBolt 0.35s steps(2, end) forwards; }
+    #rarity-fx .fx-rays {
+      position: absolute; left: 50%; top: 50%; width: 170vmax; height: 170vmax; margin: -85vmax 0 0 -85vmax;
+      background: repeating-conic-gradient(from 0deg, var(--c1) 0deg 7deg, transparent 7deg 20deg);
+      -webkit-mask-image: radial-gradient(circle, #000 0%, transparent 55%); mask-image: radial-gradient(circle, #000 0%, transparent 55%);
+      opacity: 0; animation: fxSpin 9s linear infinite, fxRaysIn var(--dur) ease-in-out forwards; pointer-events: none;
+    }
+    #rarity-fx .fx-rays.rev { background: repeating-conic-gradient(from 10deg, var(--c2) 0deg 5deg, transparent 5deg 17deg); animation: fxSpinRev 7s linear infinite, fxRaysIn var(--dur) ease-in-out forwards; }
+    #rarity-fx .fx-ring {
+      position: absolute; left: 50%; top: 50%; width: 24px; height: 24px; margin: -12px 0 0 -12px; border-radius: 50%;
+      border: 5px solid var(--c1); box-shadow: 0 0 30px var(--c1), inset 0 0 20px var(--c1); opacity: 0; animation: fxRing 1.5s cubic-bezier(0.1, 0.7, 0.3, 1) forwards; pointer-events: none;
+    }
+    #rarity-fx .fx-p { position: absolute; pointer-events: none; opacity: 0; }
+    #rarity-fx .fx-ember { bottom: -20px; width: var(--s); height: var(--s); border-radius: 50%; background: radial-gradient(circle, #fff, var(--c1) 60%, transparent 70%); animation: fxRise var(--t) ease-out var(--d) forwards; }
+    #rarity-fx .fx-confetti { top: -24px; width: 10px; height: 18px; background: var(--col); animation: fxFall var(--t) linear var(--d) forwards; }
+    #rarity-fx .fx-star { width: var(--s); height: var(--s); border-radius: 50%; background: #fff; box-shadow: 0 0 8px 2px #fff; animation: fxTwinkle var(--t) ease-in-out var(--d) infinite; }
+    #rarity-fx .fx-spark { left: 50%; top: 50%; width: 8px; height: 8px; border-radius: 50%; background: var(--c1); box-shadow: 0 0 10px var(--c1); animation: fxSpark 1.1s ease-out var(--d) forwards; }
+    #rarity-fx .fx-center { position: relative; z-index: 5; display: flex; flex-direction: column; align-items: center; text-align: center; gap: 10px; padding: 0 16px; pointer-events: none; }
+    #rarity-fx .fx-title {
+      font-family: 'Rajdhani', Arial, sans-serif; font-weight: 800; letter-spacing: 0.08em; line-height: 1;
+      font-size: clamp(1.5rem, 8vw, 4.8rem); white-space: nowrap; color: #fff; text-shadow: 0 0 18px var(--c1), 0 0 48px var(--c1), 0 4px 0 rgba(0,0,0,0.55);
+      opacity: 0; animation: fxTitleIn 0.7s cubic-bezier(0.2, 1.4, 0.4, 1) 0.15s forwards;
+    }
+    #rarity-fx .fx-title.rainbow { animation: fxTitleIn 0.7s cubic-bezier(0.2, 1.4, 0.4, 1) 0.15s forwards, fxHue 2.2s linear infinite; }
+    #rarity-fx .fx-title.small { font-size: clamp(1.3rem, 5vw, 2rem); text-shadow: 0 0 12px var(--c1), 0 2px 0 rgba(0,0,0,0.6); }
+    #rarity-fx .fx-name { font-weight: 800; font-size: clamp(1.1rem, 4vw, 1.7rem); color: #fff; text-shadow: 0 0 14px var(--c1), 0 2px 0 rgba(0,0,0,0.6); opacity: 0; animation: fxFadeUp 0.5s ease-out 0.55s forwards; }
+    #rarity-fx .fx-sub { font-weight: 700; font-size: 0.8rem; letter-spacing: 0.2em; text-transform: uppercase; color: var(--c1); opacity: 0; animation: fxFadeUp 0.5s ease-out 0.8s forwards; }
+    #rarity-fx .fx-hint { font-size: 0.7rem; letter-spacing: 0.25em; text-transform: uppercase; color: rgba(255,255,255,0.6); opacity: 0; animation: fxFadeUp 0.5s ease-out 1.6s forwards; }
+    #rarity-fx .fx-art {
+      width: clamp(130px, 28vw, 230px); height: clamp(130px, 28vw, 230px); display: flex; align-items: center; justify-content: center; font-size: 6rem;
+      filter: drop-shadow(0 0 22px var(--c1)) drop-shadow(0 0 50px var(--c1)); opacity: 0; animation: fxArtIn 0.8s cubic-bezier(0.2, 1.3, 0.4, 1) 0.35s forwards, fxFloat 2.4s ease-in-out 1.2s infinite;
+    }
+    #rarity-fx .fx-art img { width: 100%; height: 100%; object-fit: contain; }
+    #rarity-fx.fx-out { animation: fxOut 0.45s ease-in forwards; }
+    .fx-shake-lg { animation: fxShake 0.6s ease-in-out 0.1s 2; }
+    .fx-shake-md { animation: fxShake 0.45s ease-in-out 0.1s 1; }
+    @keyframes fxDim { 0% { opacity: 0; } 12% { opacity: 1; } 85% { opacity: 1; } 100% { opacity: 0.85; } }
+    @keyframes fxFlash { 0% { opacity: 0; } 10% { opacity: 1; } 100% { opacity: 0; } }
+    @keyframes fxBolt { 0% { opacity: 0; } 20% { opacity: 0.95; } 45% { opacity: 0.1; } 70% { opacity: 0.8; } 100% { opacity: 0; } }
+    @keyframes fxSpin { to { transform: rotate(360deg); } }
+    @keyframes fxSpinRev { to { transform: rotate(-360deg); } }
+    @keyframes fxRaysIn { 0% { opacity: 0; } 18% { opacity: 0.85; } 82% { opacity: 0.85; } 100% { opacity: 0.4; } }
+    @keyframes fxRing { 0% { transform: scale(0.4); opacity: 0.95; } 100% { transform: scale(var(--sc, 60)); opacity: 0; } }
+    @keyframes fxRise { 0% { transform: translate(0, 0) scale(0.6); opacity: 0; } 15% { opacity: 1; } 100% { transform: translate(var(--dx), -105vh) scale(1.2); opacity: 0; } }
+    @keyframes fxFall { 0% { transform: translate(0, 0) rotate(0deg); opacity: 0; } 8% { opacity: 1; } 100% { transform: translate(var(--dx), 108vh) rotate(var(--rot)); opacity: 1; } }
+    @keyframes fxTwinkle { 0%, 100% { opacity: 0.1; transform: scale(0.6); } 50% { opacity: 1; transform: scale(1.3); } }
+    @keyframes fxSpark { 0% { transform: translate(0, 0) scale(1); opacity: 1; } 100% { transform: translate(var(--dx), var(--dy)) scale(0); opacity: 0; } }
+    @keyframes fxTitleIn { 0% { transform: scale(0.2); opacity: 0; filter: blur(14px); } 60% { transform: scale(1.18); opacity: 1; filter: blur(0); } 100% { transform: scale(1); opacity: 1; filter: blur(0); } }
+    @keyframes fxHue { to { filter: hue-rotate(360deg); } }
+    @keyframes fxArtIn { 0% { transform: scale(0.1) rotate(-200deg); opacity: 0; } 100% { transform: scale(1) rotate(0deg); opacity: 1; } }
+    @keyframes fxFloat { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+    @keyframes fxFadeUp { 0% { transform: translateY(12px); opacity: 0; } 100% { transform: translateY(0); opacity: 1; } }
+    @keyframes fxOut { to { opacity: 0; } }
+    @keyframes fxShake { 0%, 100% { transform: translate(0, 0); } 15% { transform: translate(-7px, 4px); } 30% { transform: translate(6px, -5px); } 45% { transform: translate(-5px, -3px); } 60% { transform: translate(5px, 5px); } 75% { transform: translate(-3px, 2px); } }
+    @media (prefers-reduced-motion: reduce) {
+      #rarity-fx .fx-rays, #rarity-fx .fx-ring, #rarity-fx .fx-p, #rarity-fx .fx-bolt { display: none; }
+      .fx-shake-lg, .fx-shake-md { animation: none; }
+    }
+
+    /* Custom Scrollbar */
+    ::-webkit-scrollbar { width: 8px; height: 8px; }
+    ::-webkit-scrollbar-track { background: #0f172a; }
+    ::-webkit-scrollbar-thumb { background: #334155; border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: #475569; }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col font-sans antialiased selection:bg-amber-500 selection:text-slate-950">
+
+  <!-- TOP PERSISTENT HEADER -->
+  <header class="sticky top-0 z-40 bg-slate-950/90 backdrop-blur-md border-b border-slate-800/80 shadow-lg">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+      <!-- Brand -->
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-amber-400 via-orange-500 to-rose-600 flex items-center justify-center shadow-lg shadow-amber-500/20">
+          <!-- Pokeball-inspired SVG -->
+          <svg class="w-6 h-6 text-slate-950" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
+            <circle cx="12" cy="12" r="9" />
+            <line x1="3" y1="12" x2="9" y2="12" />
+            <line x1="15" y1="12" x2="21" y2="12" />
+            <circle cx="12" cy="12" r="3" fill="currentColor" />
+          </svg>
+        </div>
+        <div>
+          <h1 class="font-display font-extrabold text-xl sm:text-2xl tracking-wide bg-gradient-to-r from-amber-200 via-amber-400 to-orange-400 bg-clip-text text-transparent">
+            POKÉVAULT TCG
+          </h1>
+          <p class="text-[11px] text-slate-400 uppercase tracking-wider font-semibold">Collector & Pack Simulator</p>
+        </div>
+      </div>
+
+      <!-- Live Economy & Progress Stats -->
+      <div class="flex flex-wrap items-center gap-2 sm:gap-4">
+        <!-- Balance -->
+        <div class="bg-slate-900 border border-emerald-500/40 rounded-xl px-3.5 py-1.5 flex items-center gap-2 shadow-inner">
+          <span class="text-xs text-slate-400 font-medium">Cash</span>
+          <span id="stat-cash" class="font-display font-bold text-lg sm:text-xl text-emerald-400">$120.00</span>
+        </div>
+
+        <!-- Collection Net Worth -->
+        <div class="bg-slate-900 border border-amber-500/30 rounded-xl px-3.5 py-1.5 hidden md:flex items-center gap-2">
+          <span class="text-xs text-slate-400 font-medium">Binder Value</span>
+          <span id="stat-networth" class="font-display font-bold text-lg text-amber-300">$0.00</span>
+        </div>
+
+        <!-- Dex Progress -->
+        <div class="bg-slate-900 border border-slate-800 rounded-xl px-3.5 py-1.5 hidden sm:flex items-center gap-2">
+          <span class="text-xs text-slate-400 font-medium">Dex</span>
+          <span id="stat-dex" class="font-display font-bold text-lg text-sky-400">0/1025</span>
+        </div>
+
+        <!-- Cards Opened -->
+        <div class="bg-slate-900 border border-slate-800 rounded-xl px-3.5 py-1.5 hidden lg:flex items-center gap-2">
+          <span class="text-xs text-slate-400 font-medium">Opened</span>
+          <span id="stat-opened" class="font-display font-bold text-lg text-purple-400">0</span>
+        </div>
+
+        <!-- Sound & Reset Controls -->
+        <div class="flex items-center gap-1.5">
+          <button id="btn-sound" onclick="toggleSound()" title="Toggle Sound Effects" class="p-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-300 transition">
+            🔊
+          </button>
+          <button onclick="openCustomArtModal()" class="px-3 py-2 rounded-xl bg-indigo-950/80 hover:bg-indigo-900/80 border border-indigo-500/40 text-xs font-semibold text-indigo-300 transition">
+            🖼️ Custom Art
+          </button>
+          <button onclick="openOddsModal()" class="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 text-xs font-semibold text-amber-300 transition">
+            📊 Odds & Caps
+          </button>
+          <button onclick="promptResetSave()" title="Reset Game to $120" class="px-3 py-2 rounded-xl bg-rose-950/60 hover:bg-rose-900/70 border border-rose-800/60 text-xs font-semibold text-rose-300 transition">
+            Reset
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Navigation Tabs -->
+    <nav class="max-w-7xl mx-auto px-4 sm:px-6 flex items-center gap-2 overflow-x-auto pb-2.5 pt-1">
+      <button onclick="switchTab('shop')" id="tab-shop" class="nav-tab px-4 py-2 rounded-xl text-sm font-bold transition flex items-center gap-2 bg-amber-500 text-slate-950 shadow-md shadow-amber-500/20">
+        <span>🛒</span> Pack Shop
+      </button>
+      <button onclick="switchTab('binder')" id="tab-binder" class="nav-tab px-4 py-2 rounded-xl text-sm font-bold transition flex items-center gap-2 bg-slate-900 text-slate-300 hover:bg-slate-800 border border-slate-800">
+        <span>📖</span> Card Binder <span id="badge-binder-count" class="ml-1 px-2 py-0.5 text-xs rounded-full bg-slate-800 text-amber-300">0</span>
+      </button>
+      <button onclick="switchTab('arena')" id="tab-arena" class="nav-tab px-4 py-2 rounded-xl text-sm font-bold transition flex items-center gap-2 bg-slate-900 text-slate-300 hover:bg-slate-800 border border-slate-800">
+        <span>⚔️</span> Side Shop & Arena
+        <span id="badge-rewards-ready" class="hidden w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping"></span>
+      </button>
+    </nav>
+  </header>
+
+  <!-- TOAST / NOTIFICATION BANNER AREA -->
+  <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 max-w-sm pointer-events-none"></div>
+
+  <!-- MAIN CONTENT CONTAINER -->
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-6">
+
+    <!-- =========================================================
+         TAB 1: PACK SHOP & PACK OPENING STAGE
+    ========================================================== -->
+    <section id="view-shop" class="space-y-8">
+      <!-- Intro Banner -->
+      <div class="bg-gradient-to-r from-slate-900 via-slate-850 to-slate-900 border border-slate-800 rounded-2xl p-5 sm:p-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-4 shadow-xl">
+        <div>
+          <span class="inline-block px-2.5 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/30 text-amber-300 text-xs font-bold uppercase tracking-wider mb-2">
+            TCG Expansion: Vault Legends
+          </span>
+          <h2 class="font-display text-2xl sm:text-3xl font-extrabold text-white">Rip Packs, Chase Shiny EX Hits, Build Your Fortune</h2>
+          <p class="text-sm text-slate-400 mt-1 max-w-2xl">
+            Every pack rolls independently for <span class="text-sky-400 font-semibold">15% Starter Trio ($10)</span>,
+            <span class="text-amber-400 font-semibold">3% Legendary ($35)</span>, and
+            <span class="text-fuchsia-400 font-semibold">1.5% Mythical ($50)</span> — plus up to <span class="text-yellow-300 font-bold">14x Shiny EX</span> multipliers!
+          </p>
+        </div>
+        <div class="flex flex-wrap gap-2 shrink-0">
+          <button onclick="sellAllDuplicates()" class="px-4 py-2.5 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/30 border border-emerald-500/40 text-emerald-300 text-xs sm:text-sm font-bold transition">
+            💰 Quick-Sell All Duplicates (<span id="quick-dupe-val">$0</span>)
+          </button>
+        </div>
+      </div>
+
+      <!-- PACK STORE GRID (5 TIERS) -->
+      <div id="pack-shop-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-5">
+        <!-- Populated dynamically by JS -->
+      </div>
+
+      <!-- PACK OPENING STAGE (Hidden until a pack is opened) -->
+      <div id="pack-opening-stage" class="hidden bg-slate-900/95 border-2 border-amber-500/40 rounded-3xl p-5 sm:p-7 shadow-2xl space-y-6">
+        <div class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-4">
+          <div>
+            <div class="flex items-center gap-2.5">
+              <span id="stage-pack-badge" class="px-3 py-1 rounded-full bg-amber-500/20 text-amber-300 text-xs font-extrabold uppercase tracking-wider">BASIC PACK</span>
+              <span id="stage-caps-info" class="text-xs text-slate-400">Caps: 3 Leg / 2 Myth</span>
+            </div>
+            <h3 class="font-display text-2xl font-extrabold text-white mt-1">
+              Pack Pulls (<span id="stage-revealed-count">0</span>/<span id="stage-total-count">10</span> Revealed)
+            </h3>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2.5">
+            <button id="btn-rip-pack" onclick="ripOpenSealedPack()" class="px-5 py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-extrabold text-sm transition shadow-lg shadow-amber-500/25">
+              ✂️ Tear Open Pack!
+            </button>
+            <button id="btn-reveal-next" onclick="pullNextFromStack()" class="hidden px-4 py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-bold text-sm transition shadow-lg shadow-sky-500/20">
+              👆 Pull Next Card
+            </button>
+            <button id="btn-reveal-all" onclick="revealAllCards()" class="hidden px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm transition shadow-lg shadow-amber-500/20">
+              ⚡ Skip to All Cards
+            </button>
+            <button id="btn-sell-pack-pulls" onclick="sellCurrentPackPulls()" class="hidden px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-bold text-sm transition shadow-lg shadow-emerald-500/20">
+              💵 Sell Unkept Pack Pulls (<span id="stage-pack-value">$0</span>)
+            </button>
+            <button onclick="closePackStage()" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-sm transition">
+              Done / Keep All
+            </button>
+          </div>
+        </div>
+
+        <!-- PHASE 1: SEALED PACK TEAR-OPEN VIEW -->
+        <div id="sealed-pack-wrapper" class="flex flex-col items-center justify-center py-8 px-4">
+          <div id="sealed-pack-visual" onclick="ripOpenSealedPack()" class="sealed-pack-foil relative w-64 sm:w-72 rounded-3xl border-2 border-amber-400/70 cursor-pointer select-none overflow-hidden">
+            <!-- Top Tear Strip -->
+            <div id="sealed-pack-top-flap" class="bg-gradient-to-r from-amber-500 via-orange-500 to-amber-500 py-3 px-4 border-b-2 border-dashed border-slate-950 flex items-center justify-between text-slate-950 font-black text-xs uppercase tracking-widest">
+              <span>✂️ TEAR HERE</span>
+              <span id="sealed-pack-tear-progress">TAP TO RIP</span>
+            </div>
+
+            <!-- Pack Foil Body -->
+            <div class="p-6 flex flex-col items-center text-center space-y-4">
+              <div class="w-32 h-32 rounded-2xl bg-amber-500/15 border border-amber-400/40 flex items-center justify-center overflow-hidden p-2 shadow-inner" id="sealed-pack-icon">
+                <img src="" alt="Pack Artwork" class="w-full h-full object-contain drop-shadow-lg" />
+              </div>
+              <div>
+                <span class="px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300 text-[10px] font-extrabold uppercase tracking-widest">Vault Legends TCG</span>
+                <h4 id="sealed-pack-title" class="font-display text-2xl font-extrabold text-white mt-1.5">Basic Pack</h4>
+                <p id="sealed-pack-card-count" class="text-xs text-slate-400 mt-0.5">Contains 10 Cards</p>
+              </div>
+              <div class="w-full pt-3 border-t border-white/10">
+                <span class="inline-block w-full py-2.5 px-4 rounded-xl bg-amber-500 text-slate-950 font-display font-extrabold text-sm uppercase tracking-wider shadow-lg">
+                  Tap Pack to Tear Seal!
+                </span>
+              </div>
+            </div>
+          </div>
+          <p class="text-xs text-slate-400 mt-4">Rip open the foil wrapper first, then pull through each card one by one!</p>
+        </div>
+
+        <!-- PHASE 2: INTERACTIVE CARD-BY-CARD STACK PULLER -->
+        <div id="interactive-stack-stage" class="hidden flex flex-col items-center justify-center py-4 px-2 space-y-5">
+          <div class="text-center">
+            <span id="stack-counter-pill" class="px-3.5 py-1 rounded-full bg-sky-500/20 border border-sky-400/40 text-sky-300 text-xs font-extrabold uppercase tracking-wider">
+              Card 1 of 10
+            </span>
+            <p class="text-xs text-slate-400 mt-1.5">Click the top card in the stack to flip & pull it to your table!</p>
+          </div>
+
+          <!-- Layered Card Stack -->
+          <div class="relative w-64 sm:w-72 h-[355px] flex items-center justify-center">
+            <!-- Background Stack Depth Cards -->
+            <div id="stack-bg-card-2" class="absolute inset-0 translate-x-3 translate-y-3 rotate-3 rounded-2xl bg-slate-950 border border-slate-700/80 shadow-lg pointer-events-none"></div>
+            <div id="stack-bg-card-1" class="absolute inset-0 translate-x-1.5 translate-y-1.5 rotate-1 rounded-2xl bg-slate-900 border border-amber-500/30 shadow-xl pointer-events-none"></div>
+
+            <!-- Active Top Card Slot -->
+            <div id="active-stack-card-slot" class="relative w-full h-full z-10">
+              <!-- Rendered dynamically by JS -->
+            </div>
+          </div>
+        </div>
+
+        <!-- Pack Summary Bar (Shows when all cards revealed) -->
+        <div id="stage-summary-bar" class="hidden bg-slate-950/80 border border-slate-800 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-4">
+          <div class="flex flex-wrap items-center gap-4 text-sm">
+            <div><span class="text-slate-400">Total Pack Value:</span> <strong id="summary-total-val" class="text-emerald-400 text-lg font-display">$0</strong></div>
+            <div><span class="text-slate-400">Mythicals:</span> <strong id="summary-myth-count" class="text-fuchsia-400">0</strong></div>
+            <div><span class="text-slate-400">Legendaries:</span> <strong id="summary-leg-count" class="text-amber-400">0</strong></div>
+            <div><span class="text-slate-400">Starters:</span> <strong id="summary-starter-count" class="text-sky-400">0</strong></div>
+            <div><span class="text-slate-400">Foil/Shiny Hits:</span> <strong id="summary-mod-count" class="text-yellow-300">0</strong></div>
+          </div>
+          <div id="summary-cap-notice" class="text-xs text-amber-300/90 font-medium"></div>
+        </div>
+
+        <!-- Filter toggle inside pack reveal for huge 100/360 card boxes -->
+        <div id="stage-filter-bar" class="hidden flex items-center justify-between bg-slate-950/60 px-4 py-2.5 rounded-xl border border-slate-800">
+          <span class="text-xs text-slate-400">Large box opened! Filter view:</span>
+          <div class="flex gap-2">
+            <button onclick="setStageFilter('all')" id="stage-flt-all" class="px-3 py-1 rounded-lg text-xs font-bold bg-amber-500 text-slate-950">All Cards</button>
+            <button onclick="setStageFilter('hits')" id="stage-flt-hits" class="px-3 py-1 rounded-lg text-xs font-bold bg-slate-800 text-slate-300">🔥 Hits Only (Starter+ / Foil+)</button>
+          </div>
+        </div>
+
+        <!-- Pulled Cards Grid -->
+        <div id="pack-cards-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+          <!-- Cards rendered dynamically -->
+        </div>
+      </div>
+    </section>
+
+    <!-- =========================================================
+         TAB 2: CARD BINDER & COLLECTION
+    ========================================================== -->
+    <section id="view-binder" class="hidden space-y-6">
+      <!-- Binder Header & Controls -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+        <div>
+          <h2 class="font-display text-2xl font-extrabold text-white">Your Collector's Binder</h2>
+          <p class="text-sm text-slate-400">
+            Total Cards Owned: <strong id="binder-total-cards" class="text-white">0</strong> •
+            Unique Variants: <strong id="binder-unique-variants" class="text-sky-400">0</strong> •
+            Total Binder Value: <strong id="binder-total-val" class="text-emerald-400">$0</strong>
+          </p>
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2.5">
+          <button onclick="sellAllDuplicates()" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-bold text-xs sm:text-sm transition shadow-lg shadow-emerald-600/20">
+            💰 Sell All Duplicates (<span id="binder-dupe-val">$0</span>)
+          </button>
+        </div>
+      </div>
+
+      <!-- Filters & Sorting -->
+      <div class="bg-slate-900/70 border border-slate-800 rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2">
+          <label class="text-xs font-semibold text-slate-400 uppercase">Rarity:</label>
+          <select id="filter-rarity" onchange="renderBinder()" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs font-semibold text-slate-200 focus:outline-none focus:border-amber-500">
+            <option value="ALL">All Rarities</option>
+            <option value="Mythical">Mythical ($50 Base)</option>
+            <option value="Legendary">Legendary ($35 Base)</option>
+            <option value="Starter">Starter Trio ($10 Base)</option>
+            <option value="Common">Common ($1 Base)</option>
+          </select>
+
+          <label class="text-xs font-semibold text-slate-400 uppercase ml-2">Finish:</label>
+          <select id="filter-modifier" onchange="renderBinder()" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs font-semibold text-slate-200 focus:outline-none focus:border-amber-500">
+            <option value="ALL">All Finishes</option>
+            <option value="SHINY_EX">Shiny EX (14x)</option>
+            <option value="SHINY">Shiny (7x)</option>
+            <option value="EX">EX Foil (2x)</option>
+            <option value="NORMAL">Normal (1x)</option>
+          </select>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <label class="text-xs font-semibold text-slate-400 uppercase">Sort By:</label>
+          <select id="sort-binder" onchange="renderBinder()" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5 text-xs font-semibold text-slate-200 focus:outline-none focus:border-amber-500">
+            <option value="value-desc">Highest Value ($)</option>
+            <option value="count-desc">Most Copies Owned</option>
+            <option value="dex-asc">Pokédex Number</option>
+          </select>
+        </div>
+      </div>
+
+      <!-- Binder Cards Grid -->
+      <div id="binder-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6 gap-4">
+        <!-- Populated by JS -->
+      </div>
+    </section>
+
+    <!-- =========================================================
+         TAB 3: SIDE SHOP, MILESTONES & BATTLE ARENA
+    ========================================================== -->
+    <section id="view-arena" class="hidden space-y-6">
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+
+        <!-- DAILY LOGIN & STREAK REWARDS -->
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 flex flex-col justify-between space-y-5 shadow-xl">
+          <div>
+            <div class="flex items-center justify-between">
+              <span class="px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 text-xs font-bold uppercase">Side Shop Safety Net</span>
+              <span id="streak-counter-badge" class="text-xs font-bold text-amber-300">Streak: 0 / 7 Days</span>
+            </div>
+            <h3 class="font-display text-2xl font-extrabold text-white mt-3">Daily Login & Weekly Streak</h3>
+            <p class="text-sm text-slate-400 mt-1">
+              Low on funds after bad pack luck? Claim <strong class="text-emerald-400">$25.00</strong> every day, plus an extra <strong class="text-amber-300">$50.00 bonus</strong> when you complete a 7-day login streak!
+            </p>
+
+            <!-- 7-Day Visual Progress Pills -->
+            <div id="streak-days-grid" class="grid grid-cols-7 gap-2 mt-5">
+              <!-- Populated by JS -->
+            </div>
+          </div>
+
+          <div class="pt-4 border-t border-slate-800 flex flex-wrap items-center gap-3">
+            <button id="btn-claim-daily" onclick="claimDailyLogin()" class="flex-1 py-3 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm transition shadow-lg shadow-emerald-500/20">
+              🎁 Claim Daily Login ($25)
+            </button>
+            <button onclick="simulateNextDay()" title="Advance simulated day for testing" class="py-3 px-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-300 transition">
+              ⏭️ Sim Next Day
+            </button>
+          </div>
+        </div>
+
+        <!-- PULL MILESTONE REWARD ($25 per 100 cards) -->
+        <div class="bg-slate-900 border border-slate-800 rounded-2xl p-6 flex flex-col justify-between space-y-5 shadow-xl">
+          <div>
+            <div class="flex items-center justify-between">
+              <span class="px-3 py-1 rounded-full bg-purple-500/15 border border-purple-500/30 text-purple-300 text-xs font-bold uppercase">Volume Rebate</span>
+              <span id="milestone-status-text" class="text-xs font-bold text-purple-300">0 / 100 Cards</span>
+            </div>
+            <h3 class="font-display text-2xl font-extrabold text-white mt-3">100-Card Pull Milestone Bonus</h3>
+            <p class="text-sm text-slate-400 mt-1">
+              Every <strong class="text-white">100 cards</strong> you open unlocks a <strong class="text-emerald-400">$25.00</strong> collector rebate (capped at $25 per milestone claim). Keep ripping packs to fill the meter!
+            </p>
+
+            <!-- Progress Bar -->
+            <div class="mt-6">
+              <div class="flex justify-between text-xs font-semibold mb-1.5">
+                <span class="text-slate-400">Current Milestone Progress</span>
+                <span id="milestone-pct-label" class="text-purple-300">0%</span>
+              </div>
+              <div class="w-full h-4 bg-slate-950 rounded-full overflow-hidden border border-slate-800 p-0.5">
+                <div id="milestone-progress-bar" class="h-full rounded-full bg-gradient-to-r from-purple-500 via-fuchsia-500 to-amber-400 transition-all duration-500" style="width: 0%"></div>
+              </div>
+              <p id="milestone-unclaimed-note" class="text-xs text-slate-400 mt-2">Open more packs to reach your next 100-card milestone.</p>
+            </div>
+          </div>
+
+          <div class="pt-4 border-t border-slate-800">
+            <button id="btn-claim-milestone" onclick="claimPullMilestone()" disabled class="w-full py-3 px-4 rounded-xl bg-slate-800 text-slate-500 font-extrabold text-sm transition cursor-not-allowed">
+              🔒 Reach 100 Cards to Claim $25
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- CARD BATTLE ARENA ($30 WIN REWARD) -->
+      <div class="bg-gradient-to-br from-slate-900 via-slate-900 to-indigo-950/50 border border-indigo-500/30 rounded-3xl p-6 sm:p-8 shadow-2xl space-y-6">
+        <div class="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-4">
+          <div>
+            <span class="px-3 py-1 rounded-full bg-indigo-500/20 border border-indigo-500/40 text-indigo-300 text-xs font-bold uppercase tracking-wider">TCG Stadium Clash</span>
+            <h3 class="font-display text-2xl sm:text-3xl font-extrabold text-white mt-2">Pokémon Card Battle Arena — Win $30.00!</h3>
+            <p class="text-sm text-slate-400 mt-1">
+              Select your strongest pulled card to battle an AI Gym Challenger! Higher rarity & foil multipliers boost your Combat Power (CP).
+            </p>
+          </div>
+          <div class="bg-slate-950/90 border border-slate-800 rounded-2xl px-4 py-2.5 text-right">
+            <div class="text-xs text-slate-400">Arena Record</div>
+            <div id="arena-record" class="font-display font-bold text-lg text-amber-300">0W - 0L</div>
+          </div>
+        </div>
+
+        <!-- Battle Stage -->
+        <div class="grid grid-cols-1 md:grid-cols-3 items-center gap-6">
+          <!-- Player Card Slot -->
+          <div class="bg-slate-950/80 border border-slate-800 rounded-2xl p-5 flex flex-col items-center text-center min-h-[270px] justify-center">
+            <span class="text-xs font-bold uppercase tracking-wider text-sky-400 mb-3">Your Champion</span>
+            <div id="battle-player-slot" class="w-full flex flex-col items-center justify-center">
+              <p class="text-sm text-slate-500">Select a card from your binder below</p>
+            </div>
+          </div>
+
+          <!-- Center VS & Action -->
+          <div class="flex flex-col items-center justify-center text-center space-y-4">
+            <div class="w-16 h-16 rounded-full bg-gradient-to-br from-amber-500 to-rose-600 flex items-center justify-center font-display font-black text-2xl text-slate-950 shadow-lg shadow-rose-500/30">
+              VS
+            </div>
+            <button id="btn-start-battle" onclick="startCardBattle()" disabled class="w-full max-w-xs py-3.5 px-6 rounded-xl bg-slate-800 text-slate-500 font-extrabold text-base transition cursor-not-allowed">
+              Select a Card First
+            </button>
+            <div id="battle-log-box" class="w-full bg-slate-950/90 border border-slate-800 rounded-xl p-3 text-xs text-slate-300 min-h-[76px] flex items-center justify-center">
+              Choose your fighter below and challenge the AI Trainer for a $30 prize!
+            </div>
+          </div>
+
+          <!-- AI Opponent Slot -->
+          <div class="bg-slate-950/80 border border-slate-800 rounded-2xl p-5 flex flex-col items-center text-center min-h-[270px] justify-center">
+            <span class="text-xs font-bold uppercase tracking-wider text-rose-400 mb-3">AI Challenger</span>
+            <div id="battle-ai-slot" class="w-full flex flex-col items-center justify-center">
+              <div class="w-20 h-20 rounded-2xl bg-slate-900 border border-slate-800 flex items-center justify-center text-4xl mb-2">❓</div>
+              <p class="text-sm text-slate-400 font-semibold">Mystery Challenger</p>
+              <p class="text-xs text-slate-500 mt-1">Reveals when battle begins</p>
+            </div>
+          </div>
+        </div>
+
+        <!-- Player Fighter Selector Strip -->
+        <div class="space-y-2.5 pt-2">
+          <div class="flex items-center justify-between">
+            <h4 class="text-xs font-bold uppercase tracking-wider text-slate-400">Choose Your Fighter (Top 12 Strongest Cards in Binder):</h4>
+          </div>
+          <div id="battle-roster-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
+            <!-- Populated by JS -->
+          </div>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- =========================================================
+       MODAL: CUSTOM CARD ART UPLOADER & URL OVERRIDE STUDIO
+  ========================================================== -->
+  <div id="custom-art-modal" class="hidden fixed inset-0 z-50 bg-slate-950/85 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-indigo-500/40 rounded-3xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 sm:p-7 shadow-2xl space-y-6">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-4">
+        <div>
+          <span class="px-2.5 py-0.5 rounded-md bg-indigo-500/20 text-indigo-300 text-[11px] font-bold uppercase tracking-wider">Personalization Studio</span>
+          <h3 class="font-display text-2xl font-extrabold text-white mt-1">Custom Card Art Uploader & URLs</h3>
+          <p class="text-xs text-slate-400">Replace any Pokémon's artwork with your own uploaded image file or custom image URL.</p>
+        </div>
+        <button onclick="closeCustomArtModal()" class="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold">✕</button>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+        <!-- Left Form -->
+        <div class="space-y-4">
+          <div>
+            <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">1. Select Pokémon to Customize</label>
+            <select id="custom-art-pokemon-select" onchange="previewCustomArtSelection()" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-sm font-semibold text-white focus:outline-none focus:border-indigo-400">
+              <!-- Populated by JS -->
+            </select>
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">2A. Upload Image File (PNG, JPG, WebP, GIF)</label>
+            <input type="file" id="custom-art-file-input" accept="image/*" onchange="handleCustomArtFileUpload(event)" class="w-full text-xs text-slate-300 file:mr-3 file:py-2 file:px-3.5 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-indigo-500 file:text-white hover:file:bg-indigo-400 bg-slate-950 border border-slate-800 rounded-xl p-1.5 cursor-pointer" />
+          </div>
+
+          <div>
+            <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">2B. Or Paste Direct Image URL</label>
+            <div class="flex gap-2">
+              <input type="url" id="custom-art-url-input" placeholder="https://example.com/my-pokemon.png" class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-indigo-400" />
+              <button onclick="applyCustomArtUrl()" class="px-3.5 py-2 rounded-xl bg-indigo-500 hover:bg-indigo-400 text-white text-xs font-bold transition">Apply</button>
+            </div>
+          </div>
+
+          <div class="pt-2 flex flex-wrap gap-2">
+            <button onclick="clearSelectedCustomArt()" class="px-3.5 py-2 rounded-xl bg-rose-950/70 hover:bg-rose-900 border border-rose-700/50 text-rose-300 text-xs font-bold transition">
+              Reset Selected to Official Art
+            </button>
+          </div>
+        </div>
+
+        <!-- Right Live Preview -->
+        <div class="bg-slate-950 border border-slate-800 rounded-2xl p-4 flex flex-col items-center justify-center text-center">
+          <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">Live Card Artwork Preview</span>
+          <div id="custom-art-preview-box" class="w-44 h-44 rounded-2xl bg-slate-900 border border-slate-700 flex items-center justify-center overflow-hidden p-2">
+            <!-- Populated by JS -->
+          </div>
+          <p id="custom-art-status-label" class="text-xs text-slate-400 mt-2.5">Using Official Pokédex Artwork</p>
+        </div>
+      </div>
+
+      <!-- Active Custom Overrides List -->
+      <div class="bg-slate-950 border border-slate-800 rounded-2xl p-4">
+        <div class="flex items-center justify-between mb-2">
+          <h4 class="text-xs font-bold uppercase tracking-wider text-indigo-300">Active Custom Artwork Overrides (<span id="custom-art-count">0</span>)</h4>
+        </div>
+        <div id="custom-art-active-list" class="flex flex-wrap gap-2 text-xs text-slate-400">
+          No custom artwork overrides active yet.
+        </div>
+      </div>
+
+      <div class="flex justify-end">
+        <button onclick="closeCustomArtModal()" class="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MODAL: ODDS, MULTIPLIERS & PACK CAPS TRANSPARENCY
+  ========================================================== -->
+  <div id="odds-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-3xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6 sm:p-7 shadow-2xl space-y-6">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-4">
+        <div>
+          <h3 class="font-display text-2xl font-extrabold text-white">Drop Rates, Multipliers & Pack Caps</h3>
+          <p class="text-xs text-slate-400">Complete mathematical breakdown of PokéVault TCG</p>
+        </div>
+        <button onclick="closeOddsModal()" class="w-9 h-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold">✕</button>
+      </div>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <!-- Base Rarity Rates -->
+        <div class="bg-slate-950 border border-slate-800 rounded-2xl p-4 space-y-2.5">
+          <h4 class="text-xs font-bold uppercase tracking-wider text-amber-400">1. Base Card Rarity Pool</h4>
+          <div class="flex justify-between text-sm"><span class="text-fuchsia-400 font-semibold">Mythical ($50 Base)</span><span class="font-mono font-bold">1.5%</span></div>
+          <div class="flex justify-between text-sm"><span class="text-amber-400 font-semibold">Legendary ($35 Base)</span><span class="font-mono font-bold">3.0%</span></div>
+          <div class="flex justify-between text-sm"><span class="text-sky-400 font-semibold">Starter Trio ($10 Base)</span><span class="font-mono font-bold">15.0%</span></div>
+          <div class="flex justify-between text-sm"><span class="text-slate-300">Common Pokémon ($1 Base)</span><span class="font-mono font-bold">80.5%</span></div>
+        </div>
+
+        <!-- Independent Modifiers -->
+        <div class="bg-slate-950 border border-slate-800 rounded-2xl p-4 space-y-2.5">
+          <h4 class="text-xs font-bold uppercase tracking-wider text-sky-400">2. Foil & Shiny Multipliers</h4>
+          <div class="flex justify-between text-sm"><span class="text-yellow-300 font-bold">Shiny EX (14x Value)</span><span class="font-mono font-bold">0.2%</span></div>
+          <div class="flex justify-between text-sm"><span class="text-sky-300 font-semibold">Shiny (7x Value)</span><span class="font-mono font-bold">2.0%</span></div>
+          <div class="flex justify-between text-sm"><span class="text-slate-200 font-semibold">EX Foil (2x Value)</span><span class="font-mono font-bold">10.0%</span></div>
+          <div class="flex justify-between text-sm"><span class="text-slate-400">Normal Finish (1x)</span><span class="font-mono font-bold">87.8%</span></div>
+          <p class="text-[11px] text-slate-400 pt-1 border-t border-slate-800">
+            Max Hit: <strong>Shiny EX Mythical</strong> = $50 × 14 = <span class="text-emerald-400 font-bold">$700.00</span>!
+          </p>
+        </div>
+      </div>
+
+      <!-- Per-Pack Caps Table -->
+      <div class="bg-slate-950 border border-slate-800 rounded-2xl p-4 overflow-x-auto">
+        <h4 class="text-xs font-bold uppercase tracking-wider text-emerald-400 mb-3">3. Per-Pack Outlier Protection Caps</h4>
+        <table class="w-full text-left text-xs">
+          <thead>
+            <tr class="border-b border-slate-800 text-slate-400">
+              <th class="pb-2">Pack Tier</th>
+              <th class="pb-2">Price</th>
+              <th class="pb-2">Cards</th>
+              <th class="pb-2">Max Legendaries</th>
+              <th class="pb-2">Max Mythicals</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-800/60 text-slate-200">
+            <tr><td class="py-2 font-bold">Basic Pack</td><td>$5</td><td>10</td><td class="text-amber-400 font-bold">3</td><td class="text-fuchsia-400 font-bold">2</td></tr>
+            <tr><td class="py-2 font-bold">Medium (3-Pack Blister)</td><td>$20</td><td>30</td><td class="text-amber-400 font-bold">8</td><td class="text-fuchsia-400 font-bold">5</td></tr>
+            <tr><td class="py-2 font-bold">Large (Collector Tin)</td><td>$50</td><td>55</td><td class="text-amber-400 font-bold">14</td><td class="text-fuchsia-400 font-bold">9</td></tr>
+            <tr><td class="py-2 font-bold">Booster Bundle (ETB)</td><td>$70</td><td>100</td><td class="text-amber-400 font-bold">22</td><td class="text-fuchsia-400 font-bold">14</td></tr>
+            <tr><td class="py-2 font-bold">Booster Box (36 Packs)</td><td>$100</td><td>360</td><td class="text-amber-400 font-bold">30</td><td class="text-fuchsia-400 font-bold">20</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div class="flex justify-end">
+        <button onclick="closeOddsModal()" class="px-5 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm">Got It</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       CUSTOM CONFIRMATION MODAL (NO window.confirm / alert)
+  ========================================================== -->
+  <div id="confirm-modal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-4">
+      <h3 id="confirm-title" class="font-display text-xl font-extrabold text-white">Confirm Action</h3>
+      <p id="confirm-message" class="text-sm text-slate-300">Are you sure?</p>
+      <div class="flex justify-end gap-3 pt-2">
+        <button onclick="closeConfirmModal()" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-sm font-semibold">Cancel</button>
+        <button id="confirm-yes-btn" class="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-sm font-bold">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       GAME LOGIC & DATA ENGINE
+  ========================================================== -->
+  <script>
+    /*************************************************************************
+     * 1. CARD CATALOG & PACK DEFINITIONS (ALL 1,025 NATIONAL POKÉDEX)
+     *************************************************************************/
+    const TOTAL_DEX_COUNT = 1025;
+
+    function getBoosterBoxUnlockStatus() {
+      const winReq = 5;
+      const shinyLegReq = 3;   // Shiny (or Shiny EX) Legendary cards owned
+      const shinyMythExReq = 1; // Shiny EX Mythical cards owned
+      const dexReqCount = Math.ceil(TOTAL_DEX_COUNT * 0.5);
+      const inv = state.inventory || {};
+      const uniquePokemonIds = new Set();
+      let shinyLegCount = 0;
+      let shinyMythExCount = 0;
+      Object.keys(inv).forEach(k => {
+        const qty = Number(inv[k]) || 0;
+        if (qty <= 0) return;
+        const parts = k.split('_');
+        const id = Number(parts[0]);
+        const modKey = parts.slice(1).join('_');
+        uniquePokemonIds.add(id);
+        const rarity = classifyPokemonRarity(id);
+        if (rarity === 'Legendary' && (modKey === 'SHINY' || modKey === 'SHINY_EX')) shinyLegCount += qty;
+        if (rarity === 'Mythical' && modKey === 'SHINY_EX') shinyMythExCount += qty;
+      });
+      const wins = Number(state.arenaWins) || 0;
+      const dexCount = uniquePokemonIds.size;
+      const hasWins = wins >= winReq;
+      const hasDex = dexCount >= dexReqCount;
+      const hasShinyLeg = shinyLegCount >= shinyLegReq;
+      const hasShinyMythEx = shinyMythExCount >= shinyMythExReq;
+      return {
+        unlocked: hasWins && hasDex && hasShinyLeg && hasShinyMythEx,
+        wins,
+        winReq,
+        dexCount,
+        dexReqCount,
+        hasWins,
+        hasDex,
+        shinyLegCount,
+        shinyLegReq,
+        hasShinyLeg,
+        shinyMythExCount,
+        shinyMythExReq,
+        hasShinyMythEx
+      };
+    }
+
+    const DEFAULT_STATE = {
+      cash: 120,
+      totalCardsOpened: 0,
+      milestonesClaimed: 0, // 1 milestone = 100 cards opened ($25 reward)
+      dailyStreak: 0,
+      lastDailyClaimDay: -1, // Day index counter for demo & daily tracking
+      simulatedDayOffset: 0,
+      arenaWins: 0,
+      arenaLosses: 0,
+      // battleHistory: recent arena results (true = win), newest last, max 20
+      battleHistory: [],
+      soundEnabled: true,
+      // inventory: map of `${pokemonId}_${modifierKey}` -> count
+      inventory: {},
+      // customArt: map of `${pokemonId}` -> DataURL or image URL
+      customArt: {},
+      // packVariantIdx: map of packId -> which art version shows next
+      packVariantIdx: {}
+    };
+
+    let state = loadState();
+    let currentPackSession = null; // Holds active opened pack cards
+    let stageFilter = 'all';
+    let selectedFighterKey = null;
+
+    /**
+     * Resolves the official Pokémon artwork URL (including Shiny variants for SHINY / SHINY_EX)
+     * or returns the user's custom uploaded/pasted image if set for that Pokémon.
+     */
+    function getPokemonArtworkInfo(pokemon, modKey = 'NORMAL') {
+      const customSrc = state.customArt && state.customArt[pokemon.id];
+      if (customSrc) {
+        return {
+          primary: customSrc,
+          fallback: `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${pokemon.id}.png`,
+          isCustom: true
+        };
+      }
+      const isShiny = modKey === 'SHINY' || modKey === 'SHINY_EX';
+      if (isShiny) {
+        return {
+          primary: `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/shiny/${pokemon.id}.png`,
+          fallback: `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/shiny/${pokemon.id}.png`,
+          isCustom: false
+        };
+      }
+      return {
+        primary: `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/other/official-artwork/${pokemon.id}.png`,
+        fallback: `https://raw.githubusercontent.com/PokeAPI/sprites/master/sprites/pokemon/${pokemon.id}.png`,
+        isCustom: false
+      };
+    }
+
+    function renderPokemonImageHTML(pokemon, modKey = 'NORMAL', sizeClass = 'w-20 h-20') {
+      const art = getPokemonArtworkInfo(pokemon, modKey);
+      return `
+        <img
+          src="${art.primary}"
+          alt="${pokemon.name}"
+          loading="lazy"
+          onerror="if (this.dataset.triedFallback !== '1') { this.dataset.triedFallback='1'; this.src='${art.fallback}'; } else { this.style.display='none'; this.nextElementSibling.style.display='flex'; }"
+          class="${sizeClass} object-contain drop-shadow-[0_6px_12px_rgba(0,0,0,0.65)] transition-transform duration-300 group-hover:scale-110 z-10"
+        />
+        <span style="display:none" class="text-4xl items-center justify-center drop-shadow-md z-10">${pokemon.emoji}</span>
+      `;
+    }
+
+    /*************************************************************************
+     * 2. MODIFIERS, PERSISTENCE & SOUND ENGINE
+     *************************************************************************/
+    const MODIFIERS = {
+      NORMAL:   { key: 'NORMAL',   label: 'Standard', mult: 1,  badge: '',          cssClass: 'bg-slate-900 border border-slate-800' },
+      EX:       { key: 'EX',       label: 'EX Foil',  mult: 2,  badge: '2× EX',     cssClass: 'mod-ex' },
+      SHINY:    { key: 'SHINY',    label: 'Shiny',    mult: 7,  badge: '7× SHINY',  cssClass: 'mod-shiny' },
+      SHINY_EX: { key: 'SHINY_EX', label: 'Shiny EX', mult: 14, badge: '14× SHINY EX', cssClass: 'mod-shiny-ex' }
+    };
+
+    const STORAGE_KEY = 'pokevault_tcg_save_v2';
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (!raw) return JSON.parse(JSON.stringify(DEFAULT_STATE));
+        const parsed = JSON.parse(raw);
+        return {
+          ...JSON.parse(JSON.stringify(DEFAULT_STATE)),
+          ...parsed,
+          inventory: parsed.inventory || {},
+          customArt: parsed.customArt || {},
+          packVariantIdx: parsed.packVariantIdx || {},
+          battleHistory: Array.isArray(parsed.battleHistory) ? parsed.battleHistory : []
+        };
+      } catch (e) {
+        return JSON.parse(JSON.stringify(DEFAULT_STATE));
+      }
+    }
+
+    function saveState() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {
+        console.warn('Could not persist save to localStorage:', e);
+      }
+      updateAllUI();
+    }
+
+    let synth = null;
+    function playSfx(type) {
+      if (!state.soundEnabled || typeof Tone === 'undefined') return;
+      try {
+        if (Tone.context.state !== 'running') Tone.start();
+        if (!synth) synth = new Tone.PolySynth(Tone.Synth).toDestination();
+        if (type === 'flip') {
+          synth.triggerAttackRelease('C5', '32n');
+        } else if (type === 'hit') {
+          synth.triggerAttackRelease(['E5', 'G5', 'B5'], '16n');
+        } else if (type === 'ultra') {
+          synth.triggerAttackRelease(['C5', 'E5', 'G5', 'C6'], '8n');
+        } else if (type === 'coin') {
+          synth.triggerAttackRelease(['B5', 'E6'], '16n');
+        } else if (type === 'starter') {
+          const t = Tone.now();
+          synth.triggerAttackRelease('E5', '16n', t);
+          synth.triggerAttackRelease(['A5', 'C#6'], '8n', t + 0.12);
+        } else if (type === 'legendary') {
+          const t = Tone.now();
+          ['C4', 'E4', 'G4', 'C5', 'E5', 'G5'].forEach((n, i) => synth.triggerAttackRelease(n, '16n', t + i * 0.09));
+          synth.triggerAttackRelease(['C4', 'G4', 'C5', 'E5', 'G5', 'C6'], '2n', t + 0.62);
+        } else if (type === 'mythical') {
+          const t = Tone.now();
+          ['C3', 'G3', 'C4', 'E4', 'G4', 'C5', 'E5', 'G5', 'B5', 'C6'].forEach((n, i) => synth.triggerAttackRelease(n, '16n', t + i * 0.08));
+          synth.triggerAttackRelease(['C4', 'G4', 'C5', 'E5', 'G5', 'C6', 'E6'], '1n', t + 0.9);
+          synth.triggerAttackRelease(['F#5', 'A#5', 'D6'], '4n', t + 1.5);
+          synth.triggerAttackRelease(['C5', 'E5', 'G5', 'C6', 'E6', 'G6'], '2n', t + 2.0);
+        }
+      } catch (e) {
+        // Ignore audio errors if blocked by browser autoplay policy
+      }
+    }
+
+    /*************************************************************************
+     * RARITY CELEBRATIONS — Starter (small) < Legendary (big) < Mythical (epic)
+     *************************************************************************/
+    const RARITY_FX = {
+      Starter:   { key: 'starter',   dur: 1700, title: 'STARTER PULL!', c1: '#38bdf8', c2: '#34d399' },
+      Legendary: { key: 'legendary', dur: 3200, title: 'LEGENDARY!',    c1: '#fbbf24', c2: '#fb923c' },
+      Mythical:  { key: 'mythical',  dur: 5000, title: 'MYTHICAL!',     c1: '#e879f9', c2: '#22d3ee' }
+    };
+    const FX_RANK = { Common: 0, Starter: 1, Legendary: 2, Mythical: 3 };
+    let rarityFxTimers = [];
+
+    function rarityFxEl() {
+      let el = document.getElementById('rarity-fx');
+      if (!el) {
+        el = document.createElement('div');
+        el.id = 'rarity-fx';
+        el.addEventListener('click', () => endRarityFx(true));
+        document.body.appendChild(el);
+      }
+      return el;
+    }
+
+    function endRarityFx(animate = false, keepAudio = false) {
+      rarityFxTimers.forEach(clearTimeout);
+      rarityFxTimers = [];
+      if (!keepAudio) stopPokemonTheme();
+      const el = document.getElementById('rarity-fx');
+      if (!el) return;
+      const finish = () => { el.classList.remove('active', 'fx-out', 'fx-passive', 'fx-blocking'); el.innerHTML = ''; };
+      if (animate && el.classList.contains('active')) {
+        el.classList.add('fx-out');
+        rarityFxTimers.push(setTimeout(finish, 450));
+      } else {
+        finish();
+      }
+    }
+
+    function fxRand(a, b) { return a + Math.random() * (b - a); }
+
+    function playRarityCelebration(cardObj, extraCount = 0) {
+      const cfg = RARITY_FX[cardObj.pokemon.rarity];
+      if (!cfg) return;
+      endRarityFx(false);
+      const el = rarityFxEl();
+      const reduce = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      const art = getPokemonArtworkInfo(cardObj.pokemon, cardObj.modKey);
+      const mod = MODIFIERS[cardObj.modKey] || MODIFIERS.NORMAL;
+      const modText = cardObj.modKey !== 'NORMAL' ? ` • ${mod.badge}` : '';
+      const more = extraCount > 0 ? ` • +${extraCount} more big pulls in this pack` : '';
+      let h = '';
+
+      if (cfg.key === 'starter') {
+        /* Small & sweet: light sky flash, a few sparkles, little banner. Never blocks play. */
+        h += `<div class="fx-layer fx-flash" style="background:radial-gradient(circle, rgba(56,189,248,0.35), transparent 65%)"></div>`;
+        h += `<div class="fx-ring" style="--sc:22;--c1:${cfg.c1}"></div>`;
+        for (let i = 0; i < 14; i++) {
+          const a = (i / 14) * Math.PI * 2, r = fxRand(90, 190);
+          h += `<div class="fx-p fx-spark" style="--c1:${i % 2 ? cfg.c1 : cfg.c2};--dx:${Math.cos(a) * r}px;--dy:${Math.sin(a) * r}px;--d:${fxRand(0, 0.15)}s"></div>`;
+        }
+        h += `<div class="fx-center" style="position:absolute;top:14%;--c1:${cfg.c1}">
+                <div class="fx-title small">🌱 ${cfg.title}</div>
+                <div class="fx-name" style="font-size:1rem">${cardObj.pokemon.name}${modText}</div>
+              </div>`;
+        el.className = 'active fx-passive';
+      } else if (cfg.key === 'legendary') {
+        /* Big: golden dim, spinning rays, shockwaves, rising embers, screen shake. */
+        h += `<div class="fx-layer fx-dim" style="background:radial-gradient(circle at center, rgba(120,53,15,0.82), rgba(2,6,23,0.94) 75%)"></div>`;
+        h += `<div class="fx-rays" style="--c1:rgba(251,191,36,0.55)"></div>`;
+        h += `<div class="fx-layer fx-flash" style="background:radial-gradient(circle, #fff 0%, rgba(251,191,36,0.9) 40%, transparent 75%)"></div>`;
+        [0, 0.22, 0.45].forEach((d, i) => { h += `<div class="fx-ring" style="--c1:${i === 1 ? cfg.c2 : cfg.c1};--sc:${70 - i * 10};animation-delay:${d}s"></div>`; });
+        for (let i = 0; i < 46; i++) h += `<div class="fx-p fx-ember" style="--c1:${i % 3 ? cfg.c1 : '#fff'};--s:${fxRand(5, 13)}px;left:${fxRand(2, 98)}%;--dx:${fxRand(-70, 70)}px;--t:${fxRand(1.8, 3.2)}s;--d:${fxRand(0, 1.2)}s"></div>`;
+        h += `<div class="fx-center" style="--c1:${cfg.c1}">
+                <div class="fx-art">${renderFxArt(art, cardObj.pokemon)}</div>
+                <div class="fx-title">👑 ${cfg.title}</div>
+                <div class="fx-name">${cardObj.pokemon.name}${modText}</div>
+                <div class="fx-sub">Legendary pull${more}</div>
+                <div class="fx-hint">tap to continue</div>
+              </div>`;
+        el.className = 'active fx-blocking';
+      } else {
+        /* Epic: cosmic starfield, counter-rotating prismatic rays, lightning, 5 shockwaves, confetti, rainbow title. */
+        h += `<div class="fx-layer fx-dim" style="background:radial-gradient(ellipse at center, rgba(112,26,117,0.80), rgba(30,27,75,0.93) 55%, rgba(2,6,23,0.98) 100%)"></div>`;
+        for (let i = 0; i < 70; i++) h += `<div class="fx-p fx-star" style="opacity:.1;--s:${fxRand(2, 5)}px;left:${fxRand(0, 100)}%;top:${fxRand(0, 100)}%;--t:${fxRand(1.2, 3)}s;--d:${fxRand(0, 2)}s"></div>`;
+        h += `<div class="fx-rays" style="--c1:rgba(232,121,249,0.55)"></div><div class="fx-rays rev" style="--c2:rgba(34,211,238,0.45)"></div>`;
+        h += `<div class="fx-layer fx-flash" style="background:radial-gradient(circle, #fff 0%, rgba(232,121,249,0.9) 45%, transparent 80%)"></div>`;
+        [0.55, 0.9, 1.3].forEach(d => { h += `<div class="fx-layer fx-bolt" style="background:#fff;animation-delay:${d}s"></div>`; });
+        const ringCols = ['#e879f9', '#22d3ee', '#fde047', '#f472b6', '#a78bfa'];
+        ringCols.forEach((col, i) => { h += `<div class="fx-ring" style="--c1:${col};--sc:${80 - i * 8};animation-delay:${i * 0.18}s"></div>`; });
+        const confCols = ['#e879f9', '#22d3ee', '#fde047', '#f472b6', '#a78bfa', '#34d399', '#fb923c'];
+        for (let i = 0; i < 80; i++) h += `<div class="fx-p fx-confetti" style="--col:${confCols[i % confCols.length]};left:${fxRand(0, 100)}%;--dx:${fxRand(-120, 120)}px;--rot:${fxRand(-900, 900)}deg;--t:${fxRand(2.4, 4.2)}s;--d:${fxRand(0.3, 2.2)}s"></div>`;
+        for (let i = 0; i < 40; i++) h += `<div class="fx-p fx-ember" style="--c1:${i % 2 ? '#e879f9' : '#22d3ee'};--s:${fxRand(5, 14)}px;left:${fxRand(2, 98)}%;--dx:${fxRand(-90, 90)}px;--t:${fxRand(2, 3.8)}s;--d:${fxRand(0, 1.8)}s"></div>`;
+        h += `<div class="fx-center" style="--c1:${cfg.c1}">
+                <div class="fx-art">${renderFxArt(art, cardObj.pokemon)}</div>
+                <div class="fx-title rainbow">✨ ${cfg.title} ✨</div>
+                <div class="fx-name">${cardObj.pokemon.name}${modText}</div>
+                <div class="fx-sub">Mythical pull • rarest in the game${more}</div>
+                <div class="fx-hint">tap to continue</div>
+              </div>`;
+        el.className = 'active fx-blocking';
+      }
+
+      el.style.setProperty('--dur', cfg.dur + 'ms');
+      el.innerHTML = h;
+      if (cfg.key === 'starter') playSfx('starter');
+      else playPokemonTheme(cardObj.pokemon);
+
+      const stage = document.getElementById('pack-opening-stage');
+      if (stage && !reduce && cfg.key !== 'starter') {
+        const cls = cfg.key === 'mythical' ? 'fx-shake-lg' : 'fx-shake-md';
+        stage.classList.remove('fx-shake-lg', 'fx-shake-md');
+        void stage.offsetWidth;
+        stage.classList.add(cls);
+        rarityFxTimers.push(setTimeout(() => stage.classList.remove(cls), 1400));
+      }
+      rarityFxTimers.push(setTimeout(() => endRarityFx(true, true), cfg.dur));
+    }
+
+    function renderFxArt(art, pokemon) {
+      return `<img src="${art.primary}" alt="${pokemon.name}" onerror="if(this.dataset.t!=='1'){this.dataset.t='1';this.src='${art.fallback}';}else{this.outerHTML='${pokemon.emoji}';}">`;
+    }
+
+    /*************************************************************************
+     * LEGENDARY / MYTHICAL THEME STINGERS
+     * Every Legendary & Mythical gets its own short ORIGINAL synth jingle
+     * (built from its Pokédex number, styled by element). Want the real game
+     * theme? Add your own audio file in POKEMON_THEME_FILES below.
+     *************************************************************************/
+
+    /* Use your OWN audio files here. Key = National Dex number.
+         src    : path or URL to an audio file you have
+         start  : second to start from
+         length : how many seconds to play (it fades out at the end)
+       Example:  643: { src: 'music/reshiram.mp3', start: 0, length: 6 },
+       If the file is missing or blocked, the built-in jingle plays instead. */
+    const POKEMON_THEME_FILES = {
+      // 643: { src: 'music/reshiram.mp3', start: 0, length: 6 },
+      // 644: { src: 'music/zekrom.mp3',    start: 0, length: 6 },
+      // 646: { src: 'music/kyurem.mp3',    start: 0, length: 6 },
+    };
+
+    const THEME_MOOD_BY_ID = {
+      144: 'ice', 145: 'electric', 146: 'fire', 150: 'psychic', 151: 'psychic',
+      243: 'electric', 244: 'fire', 245: 'water', 249: 'water', 250: 'fire',
+      382: 'water', 383: 'fire', 384: 'dragon', 483: 'dragon', 484: 'dragon', 487: 'dark',
+      643: 'fire', 644: 'electric', 646: 'ice', 717: 'dark', 718: 'dragon', 890: 'dragon'
+    };
+
+    /* root note, scale (semitones), waveform, seconds per note, loudness */
+    const THEME_MOODS = {
+      fire:     { root: 'D3',  scale: [0, 2, 3, 5, 7, 8, 11], wave: 'sawtooth', step: 0.13, vol: -17 },
+      electric: { root: 'E3',  scale: [0, 2, 4, 7, 9],        wave: 'square',   step: 0.09, vol: -19 },
+      ice:      { root: 'A3',  scale: [0, 2, 4, 6, 7, 9, 11], wave: 'triangle', step: 0.17, vol: -9 },
+      water:    { root: 'G3',  scale: [0, 2, 4, 7, 9],        wave: 'sine',     step: 0.17, vol: -8 },
+      psychic:  { root: 'F#3', scale: [0, 2, 4, 6, 8, 10],   wave: 'sine',     step: 0.15, vol: -9 },
+      dark:     { root: 'C3',  scale: [0, 1, 3, 5, 6, 8, 11], wave: 'sawtooth', step: 0.16, vol: -17 },
+      dragon:   { root: 'C3',  scale: [0, 2, 3, 5, 7, 8, 10], wave: 'sawtooth', step: 0.15, vol: -17 },
+      epic:     { root: 'C4',  scale: [0, 2, 4, 5, 7, 9, 11], wave: 'triangle', step: 0.13, vol: -9 }
+    };
+    const themeSynths = {};
+    let themeAudio = null;
+    let themeFadeTimer = null;
+
+    function themeRng(seed) {
+      let a = (seed * 2654435761) >>> 0;
+      return () => {
+        a = (a + 0x6D2B79F5) >>> 0;
+        let t = a;
+        t = Math.imul(t ^ (t >>> 15), t | 1);
+        t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    function stopPokemonTheme() {
+      if (themeFadeTimer) { clearInterval(themeFadeTimer); themeFadeTimer = null; }
+      if (themeAudio) {
+        try { themeAudio.pause(); } catch (e) { /* ignore */ }
+        themeAudio = null;
+      }
+      Object.values(themeSynths).forEach(s => { try { s.releaseAll(); } catch (e) { /* ignore */ } });
+    }
+
+    function playThemeFile(cfg, onFail) {
+      try {
+        const audio = new Audio(cfg.src);
+        const length = cfg.length || 6;
+        audio.volume = 0.85;
+        audio.addEventListener('error', onFail, { once: true });
+        audio.addEventListener('loadedmetadata', () => { try { audio.currentTime = cfg.start || 0; } catch (e) { /* ignore */ } }, { once: true });
+        themeAudio = audio;
+        audio.play().then(() => {
+          const startedAt = Date.now();
+          themeFadeTimer = setInterval(() => {
+            const left = length - (Date.now() - startedAt) / 1000;
+            if (left <= 0) { stopPokemonTheme(); return; }
+            if (left < 1) audio.volume = Math.max(0, 0.85 * left);
+          }, 80);
+        }).catch(onFail);
+      } catch (e) {
+        onFail();
+      }
+    }
+
+    function playGeneratedTheme(pokemon) {
+      if (typeof Tone === 'undefined') return;
+      try {
+        if (Tone.context.state !== 'running') Tone.start();
+        const moodKey = THEME_MOOD_BY_ID[pokemon.id] || 'epic';
+        const mood = THEME_MOODS[moodKey];
+        if (!themeSynths[moodKey]) {
+          themeSynths[moodKey] = new Tone.PolySynth(Tone.Synth, {
+            oscillator: { type: mood.wave },
+            envelope: { attack: 0.01, decay: 0.2, sustain: 0.35, release: 0.9 }
+          }).toDestination();
+          themeSynths[moodKey].volume.value = mood.vol;
+        }
+        const synth = themeSynths[moodKey];
+        const rng = themeRng(pokemon.id);
+        const mythical = pokemon.rarity === 'Mythical';
+        const steps = mythical ? 12 : 8;
+        const note = (deg, octave = 0) => {
+          const n = mood.scale.length;
+          const oct = Math.floor(deg / n) + octave;
+          const semis = mood.scale[((deg % n) + n) % n] + oct * 12;
+          return Tone.Frequency(mood.root).transpose(semis).toNote();
+        };
+        const t0 = Tone.now() + 0.05;
+        let deg = 0;
+        for (let i = 0; i < steps; i++) {
+          // melody wanders up with the odd leap/dip, so every Pokémon gets its own contour
+          const r = rng();
+          deg += r < 0.55 ? 1 : r < 0.75 ? 2 : r < 0.9 ? -1 : 3;
+          if (deg < 0) deg = 1;
+          const when = t0 + i * mood.step;
+          synth.triggerAttackRelease(note(deg), mood.step * 0.9, when);
+          if (mythical && i % 2 === 1) synth.triggerAttackRelease(note(deg, 1), mood.step * 0.5, when + mood.step * 0.5);
+        }
+        const end = t0 + steps * mood.step + 0.05;
+        synth.triggerAttackRelease([note(0), note(2), note(4), note(7)], mythical ? 1.8 : 1.1, end);
+        if (mythical) synth.triggerAttackRelease([note(0, 1), note(4, 1), note(7, 1)], 1.2, end + 0.55);
+      } catch (e) {
+        // Audio can be blocked by the browser until the first tap — ignore
+      }
+    }
+
+    function playPokemonTheme(pokemon) {
+      stopPokemonTheme();
+      if (!state.soundEnabled) return;
+      const cfg = POKEMON_THEME_FILES[pokemon.id];
+      if (cfg && cfg.src) {
+        playThemeFile(cfg, () => { stopPokemonTheme(); playGeneratedTheme(pokemon); });
+      } else {
+        playGeneratedTheme(pokemon);
+      }
+    }
+
+    function toggleSound() {
+      state.soundEnabled = !state.soundEnabled;
+      document.getElementById('btn-sound').textContent = state.soundEnabled ? '🔊' : '🔇';
+      saveState();
+    }
+
+    function getRarityBadgeStyle(rarity) {
+      switch (rarity) {
+        case 'Mythical':  return 'bg-fuchsia-500/20 text-fuchsia-300 border-fuchsia-500/40';
+        case 'Legendary': return 'bg-amber-500/20 text-amber-300 border-amber-500/40';
+        case 'Starter':   return 'bg-sky-500/20 text-sky-300 border-sky-500/40';
+        default:          return 'bg-slate-800 text-slate-300 border-slate-700';
+      }
+    }
+
+    /*************************************************************************
+     * 3. PACK ARTWORK & 1,025 NATIONAL POKÉDEX BUILDER
+     *************************************************************************/
+
+    /* ---- Pack art: 8 original illustrated variants per product type ---- */
+    const PACK_ART_PALETTES = [
+      { name: 'Inferno',  top: '#f97316', mid: '#7c2d12', bot: '#1c0a05', accent: '#fdba74', emblem: '🔥' },
+      { name: 'Tidal',    top: '#0ea5e9', mid: '#0c4a6e', bot: '#06121f', accent: '#7dd3fc', emblem: '💧' },
+      { name: 'Verdant',  top: '#22c55e', mid: '#14532d', bot: '#04130a', accent: '#86efac', emblem: '🌿' },
+      { name: 'Thunder',  top: '#facc15', mid: '#713f12', bot: '#140d02', accent: '#fde68a', emblem: '⚡' },
+      { name: 'Mystic',   top: '#a855f7', mid: '#3b0764', bot: '#0d0518', accent: '#e9a8ff', emblem: '🔮' },
+      { name: 'Frost',    top: '#67e8f9', mid: '#155e75', bot: '#04131a', accent: '#cffafe', emblem: '❄️' },
+      { name: 'Sunset',   top: '#f43f5e', mid: '#831843', bot: '#14040b', accent: '#fda4af', emblem: '🌅' },
+      { name: 'Shadow',   top: '#64748b', mid: '#1e293b', bot: '#05070d', accent: '#cbd5e1', emblem: '🌙' }
+    ];
+    const PACK_ART_VARIANT_COUNT = PACK_ART_PALETTES.length;
+
+    /* Want REAL product photos? Paste image URLs here (one list per pack type).
+       Each purchase cycles through the list in order. Leave a list empty to use
+       the built-in illustrated art. If a URL fails to load, the illustration is used. */
+    const REAL_PACK_PHOTOS = {
+      basic: [],
+      medium: [],
+      large: [],
+      booster: [],
+      booster_box: []
+    };
+
+    const PACK_ART_TEXT = {
+      basic:       { label: 'BASIC PACK',      sub: '10 CARDS' },
+      medium:      { label: '3-PACK BLISTER',  sub: '30 CARDS' },
+      large:       { label: 'COLLECTOR TIN',   sub: '55 CARDS' },
+      booster:     { label: 'ELITE TRAINER BOX', sub: '100 CARDS' },
+      booster_box: { label: 'BOOSTER BOX',     sub: '360 CARDS • 36 PACKS' }
+    };
+
+    function crimpedPackPath(x, y, w, h, tooth = 9, depth = 8) {
+      let d = `M${x} ${y + depth}`;
+      let up = false;
+      for (let px = x; px < x + w; px += tooth) {
+        d += ` L${px} ${up ? y + depth : y}`;
+        up = !up;
+      }
+      d += ` L${x + w} ${y + depth} L${x + w} ${y + h - depth}`;
+      up = false;
+      for (let px = x + w; px > x; px -= tooth) {
+        d += ` L${px} ${up ? y + h - depth : y + h}`;
+        up = !up;
+      }
+      d += ` L${x} ${y + h - depth} Z`;
+      return d;
+    }
+
+    function packArtPattern(variant, accent) {
+      switch (variant % 4) {
+        case 1: {
+          let s = '';
+          for (let i = -400; i < 700; i += 26) s += `<line x1="${i}" y1="0" x2="${i + 420}" y2="420" stroke="${accent}" stroke-opacity="0.12" stroke-width="7"/>`;
+          return s;
+        }
+        case 2: {
+          let s = '';
+          for (let y = 14; y < 430; y += 28) for (let x = (y / 28) % 2 ? 14 : 28; x < 330; x += 28) s += `<circle cx="${x}" cy="${y}" r="4" fill="${accent}" fill-opacity="0.16"/>`;
+          return s;
+        }
+        case 3: {
+          let s = '';
+          for (let a = 0; a < 360; a += 20) {
+            const r = (a * Math.PI) / 180;
+            s += `<polygon points="160,200 ${160 + Math.cos(r) * 400},${200 + Math.sin(r) * 400} ${160 + Math.cos(r + 0.17) * 400},${200 + Math.sin(r + 0.17) * 400}" fill="${accent}" fill-opacity="0.10"/>`;
+          }
+          return s;
+        }
+        default:
+          return '';
+      }
+    }
+
+    function createPackArtDataUrl(kind, variant = 0) {
+      const t = PACK_ART_TEXT[kind] || PACK_ART_TEXT.basic;
+      const v = ((variant % PACK_ART_VARIANT_COUNT) + PACK_ART_VARIANT_COUNT) % PACK_ART_VARIANT_COUNT;
+      const p = PACK_ART_PALETTES[v];
+      const font = 'font-family="Rajdhani, Arial, sans-serif" font-weight="800"';
+      const defs = `
+        <defs>
+          <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0%" stop-color="${p.top}"/><stop offset="48%" stop-color="${p.mid}"/><stop offset="100%" stop-color="${p.bot}"/>
+          </linearGradient>
+          <linearGradient id="shine" x1="0" y1="0" x2="1" y2="0.8">
+            <stop offset="0%" stop-color="#fff" stop-opacity="0"/><stop offset="46%" stop-color="#fff" stop-opacity="0.30"/>
+            <stop offset="54%" stop-color="${p.accent}" stop-opacity="0.30"/><stop offset="100%" stop-color="#fff" stop-opacity="0"/>
+          </linearGradient>
+          <linearGradient id="metal" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#e2e8f0"/><stop offset="50%" stop-color="#64748b"/><stop offset="100%" stop-color="#1e293b"/>
+          </linearGradient>
+        </defs>`;
+      const text = (y1, y2, size = 26) => `
+        <text x="160" y="${y1}" text-anchor="middle" fill="#fff" ${font} font-size="${size}" letter-spacing="1.5">${t.label}</text>
+        <text x="160" y="${y2}" text-anchor="middle" fill="${p.accent}" font-family="Inter, Arial, sans-serif" font-weight="700" font-size="14" letter-spacing="2">${t.sub}</text>
+        <text x="160" y="${y2 + 22}" text-anchor="middle" fill="#fff" fill-opacity="0.55" font-family="Inter, Arial, sans-serif" font-weight="600" font-size="10" letter-spacing="3">${p.name.toUpperCase()} SERIES</text>`;
+      const miniPack = (x, y, w, h, hue) => `
+        <path d="${crimpedPackPath(x, y, w, h, 7, 6)}" fill="${hue}" stroke="#fff" stroke-opacity="0.6" stroke-width="1.5"/>
+        <text x="${x + w / 2}" y="${y + h / 2 + 12}" text-anchor="middle" font-size="${Math.round(w * 0.45)}">${p.emblem}</text>`;
+
+      let clip = '';
+      let art = '';
+
+      if (kind === 'medium') {
+        clip = '<rect x="14" y="12" width="292" height="396" rx="18"/>';
+        art = `
+          <rect x="14" y="12" width="292" height="396" rx="18" fill="url(#bg)" stroke="${p.accent}" stroke-width="5"/>
+          <g clip-path="url(#c)">${packArtPattern(v, p.accent)}</g>
+          <rect x="30" y="28" width="260" height="42" rx="10" fill="#05070d" fill-opacity="0.6" stroke="${p.accent}" stroke-width="2"/>
+          <text x="160" y="57" text-anchor="middle" fill="${p.accent}" ${font} font-size="20" letter-spacing="4">3-PACK</text>
+          <rect x="28" y="92" width="264" height="168" rx="14" fill="#fff" fill-opacity="0.10" stroke="#fff" stroke-opacity="0.45" stroke-width="2"/>
+          ${miniPack(40, 104, 70, 144, p.top)}${miniPack(125, 104, 70, 144, p.accent)}${miniPack(210, 104, 70, 144, p.mid)}
+          <circle cx="160" cy="306" r="0"/>
+          ${text(302, 330, 26)}
+          <rect x="30" y="368" width="260" height="22" rx="6" fill="#05070d" fill-opacity="0.5"/>
+          <text x="160" y="384" text-anchor="middle" fill="${p.accent}" font-family="Inter, Arial, sans-serif" font-weight="700" font-size="11" letter-spacing="3">HANG TAB • COLLECTOR BLISTER</text>`;
+      } else if (kind === 'large') {
+        clip = '<rect x="28" y="70" width="264" height="300" rx="30"/>';
+        art = `
+          <rect x="28" y="70" width="264" height="300" rx="30" fill="url(#bg)" stroke="${p.accent}" stroke-width="5"/>
+          <g clip-path="url(#c)">${packArtPattern(v, p.accent)}</g>
+          <rect x="20" y="52" width="280" height="44" rx="16" fill="url(#metal)" stroke="${p.accent}" stroke-width="3"/>
+          <rect x="20" y="344" width="280" height="36" rx="14" fill="url(#metal)" stroke="${p.accent}" stroke-width="3"/>
+          <circle cx="44" cy="74" r="5" fill="#0f172a"/><circle cx="276" cy="74" r="5" fill="#0f172a"/>
+          <circle cx="160" cy="196" r="68" fill="#05070d" fill-opacity="0.5" stroke="${p.accent}" stroke-width="4"/>
+          <circle cx="160" cy="196" r="54" fill="none" stroke="#fff" stroke-opacity="0.25" stroke-width="2"/>
+          <text x="160" y="218" text-anchor="middle" font-size="58">${p.emblem}</text>
+          ${text(284, 308, 26)}`;
+      } else if (kind === 'booster') {
+        clip = '<rect x="22" y="40" width="262" height="340" rx="14"/>';
+        art = `
+          <polygon points="284,40 308,58 308,364 284,380" fill="${p.mid}" stroke="${p.accent}" stroke-width="3"/>
+          <rect x="22" y="40" width="262" height="340" rx="14" fill="url(#bg)" stroke="${p.accent}" stroke-width="5"/>
+          <g clip-path="url(#c)">${packArtPattern(v, p.accent)}</g>
+          <rect x="22" y="40" width="262" height="56" rx="14" fill="#05070d" fill-opacity="0.55"/>
+          <text x="153" y="76" text-anchor="middle" fill="${p.accent}" ${font} font-size="20" letter-spacing="4">TRAINER BOX</text>
+          <rect x="52" y="116" width="202" height="142" rx="16" fill="#05070d" fill-opacity="0.45" stroke="${p.accent}" stroke-width="3"/>
+          <rect x="84" y="136" width="58" height="82" rx="6" fill="#fff" fill-opacity="0.2" stroke="#fff" stroke-opacity="0.6"/>
+          <rect x="164" y="136" width="58" height="82" rx="6" fill="${p.accent}" fill-opacity="0.35" stroke="#fff" stroke-opacity="0.6" transform="rotate(8 193 177)"/>
+          <text x="153" y="240" text-anchor="middle" font-size="40">${p.emblem}</text>
+          <text x="153" y="304" text-anchor="middle" fill="#fff" ${font} font-size="20" letter-spacing="0.5">${t.label}</text>
+          <text x="153" y="330" text-anchor="middle" fill="${p.accent}" font-family="Inter, Arial, sans-serif" font-weight="700" font-size="14" letter-spacing="2">${t.sub}</text>
+          <text x="153" y="352" text-anchor="middle" fill="#fff" fill-opacity="0.55" font-family="Inter, Arial, sans-serif" font-weight="600" font-size="10" letter-spacing="3">${p.name.toUpperCase()} SERIES</text>`;
+      } else if (kind === 'booster_box') {
+        clip = '<rect x="18" y="86" width="284" height="304" rx="12"/>';
+        let packs = '';
+        for (let i = 0; i < 6; i++) packs += `<path d="${crimpedPackPath(30 + i * 46, 24, 40, 80, 6, 5)}" fill="${i % 2 ? p.accent : p.top}" stroke="#fff" stroke-opacity="0.6" stroke-width="1.2"/>`;
+        art = `
+          ${packs}
+          <rect x="18" y="86" width="284" height="304" rx="12" fill="url(#bg)" stroke="${p.accent}" stroke-width="5"/>
+          <g clip-path="url(#c)">${packArtPattern(v, p.accent)}</g>
+          <rect x="18" y="86" width="284" height="34" fill="#05070d" fill-opacity="0.6"/>
+          <text x="160" y="110" text-anchor="middle" fill="${p.accent}" ${font} font-size="18" letter-spacing="5">36 PACK DISPLAY</text>
+          <circle cx="160" cy="214" r="62" fill="#05070d" fill-opacity="0.5" stroke="${p.accent}" stroke-width="4"/>
+          <text x="160" y="236" text-anchor="middle" font-size="56">${p.emblem}</text>
+          ${text(310, 336, 28)}`;
+      } else {
+        clip = `<path d="${crimpedPackPath(30, 14, 260, 392)}"/>`;
+        art = `
+          <path d="${crimpedPackPath(30, 14, 260, 392)}" fill="url(#bg)" stroke="${p.accent}" stroke-width="4"/>
+          <g clip-path="url(#c)">${packArtPattern(v, p.accent)}</g>
+          <rect x="42" y="40" width="236" height="38" rx="12" fill="#05070d" fill-opacity="0.6" stroke="${p.accent}" stroke-width="2" stroke-dasharray="7 5"/>
+          <text x="160" y="66" text-anchor="middle" fill="${p.accent}" ${font} font-size="17" letter-spacing="3">✂️ TEAR SEAL</text>
+          <circle cx="160" cy="185" r="74" fill="#05070d" fill-opacity="0.5" stroke="${p.accent}" stroke-width="4"/>
+          <circle cx="160" cy="185" r="58" fill="none" stroke="#fff" stroke-opacity="0.2" stroke-width="2"/>
+          <text x="160" y="206" text-anchor="middle" font-size="60">${p.emblem}</text>
+          ${text(292, 320, 28)}`;
+      }
+
+      const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 420">${defs}<clipPath id="c">${clip}</clipPath>${art}<g clip-path="url(#c)"><rect width="320" height="420" fill="url(#shine)"/></g></svg>`;
+      return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+    }
+
+    /* Which version does this pack type show right now? Advances on every purchase. */
+    function getPackVariantCount(pack) {
+      const photos = REAL_PACK_PHOTOS[pack.id] || [];
+      return photos.length > 0 ? photos.length : PACK_ART_VARIANT_COUNT;
+    }
+    function getPackImage(pack) {
+      const idx = Number((state.packVariantIdx || {})[pack.id]) || 0;
+      const photos = REAL_PACK_PHOTOS[pack.id] || [];
+      const generated = createPackArtDataUrl(pack.id, idx);
+      if (photos.length > 0) return { src: photos[idx % photos.length], fallback: generated };
+      return { src: generated, fallback: generated };
+    }
+    function advancePackVariant(pack) {
+      if (!state.packVariantIdx) state.packVariantIdx = {};
+      const cur = Number(state.packVariantIdx[pack.id]) || 0;
+      state.packVariantIdx[pack.id] = (cur + 1) % getPackVariantCount(pack);
+    }
+
+    const PACK_TIERS = [
+      {
+        id: 'basic',
+        name: 'Basic Pack',
+        subtitle: 'Single Standard Booster',
+        price: 5,
+        cards: 10,
+        maxLegendary: 3,
+        maxMythical: 2,
+        gradient: 'from-slate-700 via-slate-800 to-slate-900',
+        accent: 'border-slate-600',
+        badgeColor: 'bg-slate-700 text-slate-200',
+        image: createPackArtDataUrl('basic')
+      },
+      {
+        id: 'medium',
+        name: 'Medium Blister',
+        subtitle: '3-Pack Collector Blister',
+        price: 20,
+        cards: 30,
+        maxLegendary: 8,
+        maxMythical: 5,
+        gradient: 'from-sky-900 via-slate-900 to-slate-950',
+        accent: 'border-sky-500/50',
+        badgeColor: 'bg-sky-500/20 text-sky-300',
+        image: createPackArtDataUrl('medium')
+      },
+      {
+        id: 'large',
+        name: 'Large Tin',
+        subtitle: 'Collector Chest & Tin',
+        price: 50,
+        cards: 55,
+        maxLegendary: 14,
+        maxMythical: 9,
+        gradient: 'from-purple-900 via-slate-900 to-slate-950',
+        accent: 'border-purple-500/50',
+        badgeColor: 'bg-purple-500/20 text-purple-300',
+        image: createPackArtDataUrl('large')
+      },
+      {
+        id: 'booster',
+        name: 'Booster ETB',
+        subtitle: 'Elite Trainer Bundle',
+        price: 70,
+        cards: 100,
+        maxLegendary: 22,
+        maxMythical: 14,
+        gradient: 'from-amber-900/70 via-slate-900 to-slate-950',
+        accent: 'border-amber-500/60',
+        badgeColor: 'bg-amber-500/20 text-amber-300',
+        image: createPackArtDataUrl('booster')
+      },
+      {
+        id: 'booster_box',
+        name: 'Booster Box',
+        subtitle: 'Sealed 36-Pack Display',
+        price: 100,
+        cards: 360,
+        maxLegendary: 30,
+        maxMythical: 20,
+        gradient: 'from-rose-900/70 via-amber-950/60 to-slate-950',
+        accent: 'border-rose-500/70',
+        badgeColor: 'bg-rose-500/20 text-rose-300',
+        image: createPackArtDataUrl('booster_box')
+      }
+    ];
+
+    function renderPackArtworkHTML(pack, sizeClass = 'w-20 h-28') {
+      const art = getPackImage(pack);
+      return `
+        <img
+          src="${art.src}"
+          alt="${pack.name}"
+          onerror="this.onerror=null; this.src=this.dataset.fallback;"
+          data-fallback="${art.fallback}"
+          class="${sizeClass} object-contain rounded-xl drop-shadow-[0_8px_14px_rgba(0,0,0,0.7)] transition-transform duration-300 group-hover:scale-105"
+        />
+      `;
+    }
+
+    const STARTER_IDS = new Set([
+      1, 4, 7,
+      152, 155, 158,
+      252, 255, 258,
+      387, 390, 393,
+      495, 498, 501,
+      650, 653, 656,
+      722, 725, 728,
+      810, 813, 816,
+      906, 909, 912
+    ]);
+
+    const LEGENDARY_IDS = new Set([
+      144, 145, 146, 150,
+      243, 244, 245, 249, 250,
+      377, 378, 379, 380, 381, 382, 383, 384,
+      480, 481, 482, 483, 484, 485, 486, 487, 488,
+      638, 639, 640, 641, 642, 643, 644, 645, 646,
+      716, 717, 718,
+      772, 773, 785, 786, 787, 788, 791, 792, 800,
+      888, 889, 890, 891, 892, 894, 895, 896, 897, 898,
+      1001, 1002, 1003, 1004, 1007, 1008, 1014, 1015, 1016, 1017, 1024
+    ]);
+
+    const MYTHICAL_IDS = new Set([
+      151, 251, 385, 386, 489, 490, 491, 492, 493,
+      494, 647, 648, 649, 719, 720, 721,
+      801, 802, 807, 808, 809, 893,
+      1025
+    ]);
+
+    const FEATURED_POKEMON_META = {
+      1: { name: 'Bulbasaur', type: 'Grass', hp: 70, move: 'Vine Whip', emoji: '🌱' },
+      4: { name: 'Charmander', type: 'Fire', hp: 70, move: 'Ember', emoji: '🔥' },
+      7: { name: 'Squirtle', type: 'Water', hp: 70, move: 'Water Gun', emoji: '💧' },
+      25: { name: 'Pikachu', type: 'Electric', hp: 70, move: 'Thunderbolt', emoji: '⚡' },
+      94: { name: 'Gengar', type: 'Ghost', hp: 130, move: 'Night Shade', emoji: '😈' },
+      130: { name: 'Gyarados', type: 'Water', hp: 150, move: 'Hyper Beam', emoji: '🐉' },
+      143: { name: 'Snorlax', type: 'Normal', hp: 160, move: 'Body Slam', emoji: '💤' },
+      144: { name: 'Articuno', type: 'Ice', hp: 180, move: 'Blizzard', emoji: '❄️' },
+      145: { name: 'Zapdos', type: 'Electric', hp: 180, move: 'Thunder', emoji: '⚡' },
+      146: { name: 'Moltres', type: 'Fire', hp: 180, move: 'Sky Attack', emoji: '🦅' },
+      149: { name: 'Dragonite', type: 'Dragon', hp: 160, move: 'Draco Meteor', emoji: '🐲' },
+      150: { name: 'Mewtwo', type: 'Psychic', hp: 220, move: 'Psystrike', emoji: '🧬' },
+      151: { name: 'Mew', type: 'Psychic', hp: 200, move: 'Genesis Supernova', emoji: '✨' },
+      249: { name: 'Lugia', type: 'Psychic', hp: 230, move: 'Aeroblast', emoji: '🌪️' },
+      250: { name: 'Ho-Oh', type: 'Fire', hp: 230, move: 'Phoenix Burn', emoji: '🌈' },
+      251: { name: 'Celebi', type: 'Grass', hp: 200, move: 'Time Travel', emoji: '⏳' },
+      382: { name: 'Kyogre', type: 'Water', hp: 230, move: 'Origin Pulse', emoji: '🐋' },
+      383: { name: 'Groudon', type: 'Ground', hp: 230, move: 'Precipice Blades', emoji: '🦖' },
+      384: { name: 'Rayquaza', type: 'Dragon', hp: 240, move: 'Dragon Ascent', emoji: '🐲' },
+      448: { name: 'Lucario', type: 'Fighting', hp: 120, move: 'Aura Sphere', emoji: '🐺' },
+      483: { name: 'Dialga', type: 'Steel', hp: 230, move: 'Roar of Time', emoji: '⏱️' },
+      484: { name: 'Palkia', type: 'Water', hp: 230, move: 'Spacial Rend', emoji: '🌌' },
+      487: { name: 'Giratina', type: 'Ghost', hp: 240, move: 'Shadow Force', emoji: '👁️' },
+      493: { name: 'Arceus', type: 'Normal', hp: 250, move: 'Judgment', emoji: '👑' },
+      778: { name: 'Mimikyu', type: 'Ghost', hp: 70, move: 'Play Rough', emoji: '🎭' },
+      888: { name: 'Zacian', type: 'Fairy', hp: 220, move: 'Behemoth Blade', emoji: '⚔️' },
+      906: { name: 'Sprigatito', type: 'Grass', hp: 70, move: 'Magical Leaf', emoji: '🐱' },
+      909: { name: 'Fuecoco', type: 'Fire', hp: 80, move: 'Incinerate', emoji: '🐊' },
+      912: { name: 'Quaxly', type: 'Water', hp: 70, move: 'Aqua Cutter', emoji: '🦆' },
+      1007: { name: 'Koraidon', type: 'Dragon', hp: 230, move: 'Collision Course', emoji: '🦎' },
+      1008: { name: 'Miraidon', type: 'Electric', hp: 230, move: 'Electro Drift', emoji: '⚡' },
+      1024: { name: 'Terapagos', type: 'Normal', hp: 240, move: 'Tera Starstorm', emoji: '💎' },
+      1025: { name: 'Pecharunt', type: 'Poison', hp: 210, move: 'Malignant Chain', emoji: '🍑' }
+    };
+
+    function classifyPokemonRarity(id) {
+      if (MYTHICAL_IDS.has(id)) return 'Mythical';
+      if (LEGENDARY_IDS.has(id)) return 'Legendary';
+      if (STARTER_IDS.has(id)) return 'Starter';
+      return 'Common';
+    }
+
+    function getBaseValueForRarity(rarity) {
+      if (rarity === 'Mythical') return 50;
+      if (rarity === 'Legendary') return 35;
+      if (rarity === 'Starter') return 10;
+      return 1;
+    }
+
+    function buildFullNationalDex(namesById = {}) {
+      const typesCycle = ['Normal', 'Grass', 'Fire', 'Water', 'Electric', 'Psychic', 'Fighting', 'Dragon', 'Dark', 'Fairy', 'Steel', 'Ghost'];
+      const movesCycle = ['Tackle', 'Razor Leaf', 'Flame Burst', 'Aqua Jet', 'Spark', 'Psybeam', 'Aura Strike', 'Dragon Claw', 'Night Slash', 'Moonblast', 'Iron Tail', 'Shadow Claw'];
+      const list = [];
+
+      for (let id = 1; id <= TOTAL_DEX_COUNT; id++) {
+        const rarity = classifyPokemonRarity(id);
+        const baseVal = getBaseValueForRarity(rarity);
+        const meta = FEATURED_POKEMON_META[id];
+        const rawName = meta?.name || namesById[id] || `Pokémon #${id}`;
+        const formattedName = rawName
+          .split('-')
+          .map(part => part.charAt(0).toUpperCase() + part.slice(1))
+          .join(' ');
+
+        const defaultHp = rarity === 'Mythical' ? 210 : rarity === 'Legendary' ? 220 : rarity === 'Starter' ? 80 : 70;
+        list.push({
+          id,
+          name: formattedName,
+          type: meta?.type || typesCycle[id % typesCycle.length],
+          rarity,
+          baseVal,
+          hp: meta?.hp || defaultHp,
+          move: meta?.move || movesCycle[id % movesCycle.length],
+          emoji: meta?.emoji || (rarity === 'Mythical' ? '✨' : rarity === 'Legendary' ? '👑' : rarity === 'Starter' ? '🌿' : '⚪')
+        });
+      }
+
+      return list;
+    }
+
+    // National Pokédex Roster (1 to 1,025)
+    let POKEMON_CATALOG = buildFullNationalDex();
+
+    async function hydrateAll1025PokemonNames() {
+      const cacheKey = 'pokevault_dex_1025_names_v1';
+      try {
+        const cached = localStorage.getItem(cacheKey);
+        if (cached) {
+          const parsed = JSON.parse(cached);
+          if (parsed && Object.keys(parsed).length >= 1000) {
+            POKEMON_CATALOG = buildFullNationalDex(parsed);
+            updateAllUI();
+            return;
+          }
+        }
+      } catch (e) {
+        // Ignore cache read issues
+      }
+
+      try {
+        const resp = await fetch(`https://pokeapi.co/api/v2/pokemon?limit=${TOTAL_DEX_COUNT}&offset=0`);
+        if (!resp.ok) return;
+        const data = await resp.json();
+        if (!Array.isArray(data.results)) return;
+
+        const namesById = {};
+        data.results.forEach((entry, index) => {
+          const dexId = index + 1;
+          if (dexId <= TOTAL_DEX_COUNT && entry && entry.name) {
+            namesById[dexId] = entry.name;
+          }
+        });
+
+        POKEMON_CATALOG = buildFullNationalDex(namesById);
+        try {
+          localStorage.setItem(cacheKey, JSON.stringify(namesById));
+        } catch (e) {
+          // Ignore storage quota errors
+        }
+        updateAllUI();
+        if (!document.getElementById('view-binder').classList.contains('hidden')) {
+          renderBinder();
+        }
+        if (document.getElementById('custom-art-modal') && !document.getElementById('custom-art-modal').classList.contains('hidden')) {
+          openCustomArtModal();
+        }
+      } catch (e) {
+        // Keep full 1,025 fallback catalog if offline
+      }
+    }
+
+    /*************************************************************************
+     * 4. NAVIGATION, TOASTS & CORE UI ENGINE
+     *************************************************************************/
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toast-container');
+      if (!container) return;
+
+      const styles = {
+        info: 'bg-slate-900 border-sky-500/50 text-sky-200',
+        success: 'bg-slate-900 border-emerald-500/50 text-emerald-300',
+        warn: 'bg-slate-900 border-amber-500/50 text-amber-200',
+        error: 'bg-slate-950 border-rose-500/60 text-rose-300'
+      };
+
+      const toast = document.createElement('div');
+      toast.className = `pointer-events-auto border rounded-xl px-4 py-3 text-xs sm:text-sm font-semibold shadow-2xl transition-all duration-300 ${styles[type] || styles.info}`;
+      toast.textContent = message;
+      container.appendChild(toast);
+
+      setTimeout(() => {
+        toast.style.opacity = '0';
+        toast.style.transform = 'translateY(8px)';
+        setTimeout(() => toast.remove(), 300);
+      }, 3200);
+    }
+
+    function switchTab(tabName) {
+      const views = {
+        shop: document.getElementById('view-shop'),
+        binder: document.getElementById('view-binder'),
+        arena: document.getElementById('view-arena')
+      };
+
+      Object.entries(views).forEach(([key, el]) => {
+        if (!el) return;
+        if (key === tabName) {
+          el.classList.remove('hidden');
+        } else {
+          el.classList.add('hidden');
+        }
+      });
+
+      document.querySelectorAll('.nav-tab').forEach(btn => {
+        btn.className = 'nav-tab px-4 py-2 rounded-xl text-sm font-bold transition flex items-center gap-2 bg-slate-900 text-slate-300 hover:bg-slate-800 border border-slate-800';
+      });
+
+      const activeBtn = document.getElementById(`tab-${tabName}`);
+      if (activeBtn) {
+        activeBtn.className = 'nav-tab px-4 py-2 rounded-xl text-sm font-bold transition flex items-center gap-2 bg-amber-500 text-slate-950 shadow-md shadow-amber-500/20';
+      }
+
+      if (tabName === 'binder') {
+        renderBinder();
+      } else if (tabName === 'arena') {
+        renderSideShopAndArena();
+      } else if (tabName === 'shop') {
+        renderPackShop();
+      }
+      playSfx('flip');
+    }
+
+    function getPokemonById(id) {
+      return POKEMON_CATALOG.find(p => p.id === Number(id)) || POKEMON_CATALOG[0];
+    }
+
+    function getCardUnitValue(pokemon, modKey = 'NORMAL') {
+      const mod = MODIFIERS[modKey] || MODIFIERS.NORMAL;
+      return (pokemon.baseVal || 1) * mod.mult;
+    }
+
+    function getOwnedVariantsList() {
+      const list = [];
+      Object.entries(state.inventory || {}).forEach(([key, rawCount]) => {
+        const count = Number(rawCount) || 0;
+        if (count <= 0) return;
+        const [idStr, modKey = 'NORMAL'] = key.split('_');
+        const pokemon = getPokemonById(Number(idStr));
+        const mod = MODIFIERS[modKey] || MODIFIERS.NORMAL;
+        const unitValue = getCardUnitValue(pokemon, modKey);
+        const cp = Math.round((pokemon.hp || 70) * mod.mult + unitValue * 2);
+        list.push({
+          key,
+          pokemon,
+          mod,
+          count,
+          unitValue,
+          totalValue: unitValue * count,
+          cp
+        });
+      });
+      return list;
+    }
+
+    function calculateDuplicatesValue() {
+      return getOwnedVariantsList().reduce((sum, item) => {
+        const dupes = Math.max(0, item.count - 1);
+        return sum + dupes * item.unitValue;
+      }, 0);
+    }
+
+    function sellOneBinderCopy(key) {
+      const count = Number(state.inventory[key]) || 0;
+      if (count <= 0) return;
+      const [idStr, modKey = 'NORMAL'] = key.split('_');
+      const pokemon = getPokemonById(Number(idStr));
+      const value = getCardUnitValue(pokemon, modKey);
+
+      state.inventory[key] = count - 1;
+      if (state.inventory[key] <= 0) {
+        delete state.inventory[key];
+      }
+      state.cash = Number((state.cash + value).toFixed(2));
+      playSfx('coin');
+      showToast(`Sold 1x ${pokemon.name} for $${value.toFixed(2)}!`, 'success');
+      saveState();
+      renderBinder();
+    }
+
+    function sellAllDuplicates() {
+      let earned = 0;
+      let soldCount = 0;
+      Object.entries(state.inventory || {}).forEach(([key, rawCount]) => {
+        const count = Number(rawCount) || 0;
+        if (count > 1) {
+          const dupes = count - 1;
+          const [idStr, modKey = 'NORMAL'] = key.split('_');
+          const pokemon = getPokemonById(Number(idStr));
+          const unitVal = getCardUnitValue(pokemon, modKey);
+          earned += dupes * unitVal;
+          soldCount += dupes;
+          state.inventory[key] = 1;
+        }
+      });
+
+      if (soldCount <= 0) {
+        showToast('No duplicate cards to sell right now.', 'info');
+        return;
+      }
+
+      state.cash = Number((state.cash + earned).toFixed(2));
+      playSfx('coin');
+      showToast(`Sold ${soldCount} duplicate card${soldCount === 1 ? '' : 's'} for $${earned.toFixed(2)}!`, 'success');
+      saveState();
+      if (!document.getElementById('view-binder').classList.contains('hidden')) {
+        renderBinder();
+      }
+    }
+
+    function renderCardHTML(pokemon, modKey = 'NORMAL', options = {}) {
+      const mod = MODIFIERS[modKey] || MODIFIERS.NORMAL;
+      const unitValue = getCardUnitValue(pokemon, modKey);
+      const rarityBadge = getRarityBadgeStyle(pokemon.rarity);
+      const count = options.count || 0;
+      const showSellBtn = Boolean(options.showSellBtn);
+      const cardKey = options.cardKey || `${pokemon.id}_${modKey}`;
+
+      return `
+        <div class="group card-frame ${mod.cssClass} rounded-2xl p-3 flex flex-col justify-between text-left shadow-lg min-h-[245px]">
+          <div>
+            <div class="flex items-center justify-between gap-1 mb-1.5 relative z-10">
+              <span class="text-[10px] font-bold text-slate-400">#${String(pokemon.id).padStart(4, '0')}</span>
+              <span class="px-2 py-0.5 rounded-full border text-[10px] font-extrabold uppercase ${rarityBadge}">${pokemon.rarity}</span>
+            </div>
+
+            <div class="flex items-center justify-between gap-1 mb-2 relative z-10">
+              <span class="font-display font-extrabold text-sm text-white truncate">${pokemon.name}</span>
+              <span class="text-[11px] font-bold text-rose-300 shrink-0">${pokemon.hp} HP</span>
+            </div>
+
+            <div class="relative h-28 rounded-xl bg-slate-950/70 border border-white/10 flex items-center justify-center overflow-hidden my-1">
+              ${renderPokemonImageHTML(pokemon, modKey, 'w-24 h-24')}
+              ${mod.badge ? `<span class="absolute top-1.5 left-1.5 z-20 px-2 py-0.5 rounded-md bg-slate-950/85 border border-amber-400/50 text-[10px] font-black text-amber-300 tracking-wide">${mod.badge}</span>` : ''}
+              ${count > 0 ? `<span class="absolute bottom-1.5 right-1.5 z-20 px-2 py-0.5 rounded-md bg-slate-950/85 text-[10px] font-bold text-sky-300">×${count}</span>` : ''}
+            </div>
+
+            <div class="mt-2 relative z-10">
+              <div class="text-[11px] font-semibold text-slate-300 truncate">⚔️ ${pokemon.move}</div>
+              <div class="text-[10px] text-slate-400">${pokemon.type} Type • ${mod.label}</div>
+            </div>
+          </div>
+
+          <div class="mt-3 pt-2 border-t border-white/10 flex items-center justify-between gap-1.5 relative z-10">
+            <span class="font-display font-extrabold text-sm text-emerald-400">$${unitValue.toFixed(2)}</span>
+            ${showSellBtn ? `<button onclick="event.stopPropagation(); sellOneBinderCopy('${cardKey}')" class="px-2.5 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/35 border border-emerald-500/40 text-emerald-300 text-[11px] font-bold transition">Sell 1</button>` : ''}
+          </div>
+        </div>
+      `;
+    }
+
+    function rollModifier() {
+      const r = Math.random();
+      if (r < 0.002) return 'SHINY_EX'; // 0.2% -> 14x
+      if (r < 0.022) return 'SHINY';    // 2.0% -> 7x
+      if (r < 0.122) return 'EX';       // 10.0% -> 2x
+      return 'NORMAL';                  // 87.8% -> 1x
+    }
+
+    function pickRandomPokemonByRarity(rarity) {
+      const pool = POKEMON_CATALOG.filter(p => p.rarity === rarity);
+      if (!pool.length) return POKEMON_CATALOG[0];
+      return pool[Math.floor(Math.random() * pool.length)];
+    }
+
+    function buyAndOpenPack(packId) {
+      const pack = PACK_TIERS.find(p => p.id === packId);
+      if (!pack) return;
+
+      if (pack.id === 'booster_box') {
+        const status = getBoosterBoxUnlockStatus();
+        if (!status.unlocked) {
+          showToast(`Booster Box needs: ${status.winReq} Arena wins (${status.wins}/${status.winReq}), ${status.dexReqCount} Dex entries (${status.dexCount}/${status.dexReqCount}), ${status.shinyLegReq} Shiny Legendaries (${status.shinyLegCount}/${status.shinyLegReq}) and ${status.shinyMythExReq} Shiny EX Mythical (${status.shinyMythExCount}/${status.shinyMythExReq}).`, 'warn');
+          return;
+        }
+      }
+
+      if (state.cash < pack.price) {
+        showToast(`Need $${pack.price} for ${pack.name}. Claim rewards or battle in the Side Shop & Arena!`, 'error');
+        return;
+      }
+
+      state.cash = Number((state.cash - pack.price).toFixed(2));
+      state.totalCardsOpened += pack.cards;
+
+      let legCount = 0;
+      let mythCount = 0;
+      let capTrimmed = 0;
+      const cards = [];
+
+      for (let i = 0; i < pack.cards; i++) {
+        const roll = Math.random();
+        let rarity = 'Common';
+        if (roll < 0.015) {
+          if (mythCount < pack.maxMythical) {
+            rarity = 'Mythical';
+            mythCount++;
+          } else {
+            rarity = 'Common';
+            capTrimmed++;
+          }
+        } else if (roll < 0.045) {
+          if (legCount < pack.maxLegendary) {
+            rarity = 'Legendary';
+            legCount++;
+          } else {
+            rarity = 'Common';
+            capTrimmed++;
+          }
+        } else if (roll < 0.195) {
+          rarity = 'Starter';
+        }
+
+        const pokemon = pickRandomPokemonByRarity(rarity);
+        const modKey = rollModifier();
+        const cardKey = `${pokemon.id}_${modKey}`;
+        state.inventory[cardKey] = (Number(state.inventory[cardKey]) || 0) + 1;
+
+        cards.push({
+          uid: `${Date.now()}_${i}`,
+          pokemon,
+          modKey,
+          value: getCardUnitValue(pokemon, modKey),
+          soldFromPack: false
+        });
+      }
+
+      const artUsed = getPackImage(pack);
+      advancePackVariant(pack);
+
+      currentPackSession = {
+        pack,
+        image: artUsed.src,
+        fallbackImage: artUsed.fallback,
+        cards,
+        isRipped: false,
+        nextIndex: 0,
+        revealedCount: 0,
+        capTrimmed
+      };
+      stageFilter = 'all';
+
+      playSfx('flip');
+      saveState();
+      openPackStageUI();
+    }
+
+    function openPackStageUI() {
+      if (!currentPackSession) return;
+      const stage = document.getElementById('pack-opening-stage');
+      stage.classList.remove('hidden');
+
+      const { pack, cards } = currentPackSession;
+      document.getElementById('stage-pack-badge').textContent = pack.name.toUpperCase();
+      document.getElementById('stage-caps-info').textContent = `Caps: ${pack.maxLegendary} Leg / ${pack.maxMythical} Myth`;
+      document.getElementById('stage-total-count').textContent = cards.length;
+      document.getElementById('stage-revealed-count').textContent = '0';
+
+      document.getElementById('sealed-pack-wrapper').classList.remove('hidden');
+      document.getElementById('interactive-stack-stage').classList.add('hidden');
+      document.getElementById('stage-summary-bar').classList.add('hidden');
+      document.getElementById('stage-filter-bar').classList.add('hidden');
+      document.getElementById('pack-cards-grid').innerHTML = '';
+
+      document.getElementById('btn-rip-pack').classList.remove('hidden');
+      document.getElementById('btn-reveal-next').classList.add('hidden');
+      document.getElementById('btn-reveal-all').classList.add('hidden');
+      document.getElementById('btn-sell-pack-pulls').classList.add('hidden');
+
+      const sealedImg = document.querySelector('#sealed-pack-icon img');
+      if (sealedImg) {
+        sealedImg.onerror = () => { sealedImg.onerror = null; sealedImg.src = currentPackSession.fallbackImage || pack.image; };
+        sealedImg.src = currentPackSession.image || pack.image;
+      }
+      document.getElementById('sealed-pack-title').textContent = pack.name;
+      document.getElementById('sealed-pack-card-count').textContent = `Contains ${cards.length} Cards`;
+      document.getElementById('sealed-pack-top-flap').classList.remove('tearing-top');
+
+      stage.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    function ripOpenSealedPack() {
+      if (!currentPackSession || currentPackSession.isRipped) return;
+      currentPackSession.isRipped = true;
+      playSfx('hit');
+
+      const flap = document.getElementById('sealed-pack-top-flap');
+      if (flap) flap.classList.add('tearing-top');
+
+      setTimeout(() => {
+        document.getElementById('sealed-pack-wrapper').classList.add('hidden');
+        document.getElementById('interactive-stack-stage').classList.remove('hidden');
+        document.getElementById('btn-rip-pack').classList.add('hidden');
+        document.getElementById('btn-reveal-next').classList.remove('hidden');
+        document.getElementById('btn-reveal-all').classList.remove('hidden');
+        document.getElementById('btn-sell-pack-pulls').classList.remove('hidden');
+        renderStackTopCard();
+      }, 280);
+    }
+
+    function renderStackTopCard() {
+      if (!currentPackSession) return;
+      const { cards, nextIndex } = currentPackSession;
+      const slot = document.getElementById('active-stack-card-slot');
+      const counter = document.getElementById('stack-counter-pill');
+
+      if (nextIndex >= cards.length) {
+        document.getElementById('interactive-stack-stage').classList.add('hidden');
+        document.getElementById('btn-reveal-next').classList.add('hidden');
+        document.getElementById('btn-reveal-all').classList.add('hidden');
+        finalizePackSummary();
+        return;
+      }
+
+      counter.textContent = `Card ${nextIndex + 1} of ${cards.length}`;
+      const current = cards[nextIndex];
+      const mod = MODIFIERS[current.modKey] || MODIFIERS.NORMAL;
+      const rarityBadge = getRarityBadgeStyle(current.pokemon.rarity);
+
+      slot.innerHTML = `
+        <div onclick="pullNextFromStack()" class="animate-reveal cursor-pointer h-full w-full ${mod.cssClass} rounded-2xl p-4 flex flex-col justify-between shadow-2xl border-2">
+          <div>
+            <div class="flex items-center justify-between text-xs mb-2 relative z-10">
+              <span class="font-bold text-slate-300">#${String(current.pokemon.id).padStart(4, '0')}</span>
+              <span class="px-2.5 py-0.5 rounded-full border text-[11px] font-extrabold ${rarityBadge}">${current.pokemon.rarity}</span>
+            </div>
+            <div class="flex items-center justify-between gap-2 relative z-10">
+              <h4 class="font-display font-extrabold text-xl text-white truncate">${current.pokemon.name}</h4>
+              <span class="text-xs font-bold text-rose-300">${current.pokemon.hp} HP</span>
+            </div>
+            <div class="relative h-40 rounded-xl bg-slate-950/75 border border-white/10 flex items-center justify-center my-3 overflow-hidden">
+              ${renderPokemonImageHTML(current.pokemon, current.modKey, 'w-32 h-32')}
+              ${mod.badge ? `<span class="absolute top-2 left-2 z-20 px-2.5 py-0.5 rounded-md bg-slate-950/90 border border-amber-400/50 text-xs font-black text-amber-300">${mod.badge}</span>` : ''}
+            </div>
+            <p class="text-xs font-semibold text-slate-200 relative z-10">⚔️ ${current.pokemon.move} <span class="text-slate-400">(${current.pokemon.type})</span></p>
+          </div>
+          <div class="pt-3 border-t border-white/15 flex items-center justify-between relative z-10">
+            <span class="font-display font-extrabold text-lg text-emerald-400">$${current.value.toFixed(2)}</span>
+            <span class="text-xs font-bold text-amber-300">Tap to Pull Next →</span>
+          </div>
+        </div>
+      `;
+    }
+
+    function pullNextFromStack() {
+      if (!currentPackSession) return;
+      if (!currentPackSession.isRipped) {
+        ripOpenSealedPack();
+        return;
+      }
+
+      const idx = currentPackSession.nextIndex;
+      if (idx >= currentPackSession.cards.length) return;
+
+      const cardObj = currentPackSession.cards[idx];
+      currentPackSession.nextIndex++;
+      currentPackSession.revealedCount = currentPackSession.nextIndex;
+
+      if (RARITY_FX[cardObj.pokemon.rarity]) {
+        playRarityCelebration(cardObj);
+      } else if (cardObj.modKey === 'SHINY_EX' || cardObj.pokemon.rarity === 'Mythical') {
+        playSfx('ultra');
+      } else if (cardObj.modKey !== 'NORMAL' || cardObj.pokemon.rarity === 'Legendary' || cardObj.pokemon.rarity === 'Starter') {
+        playSfx('hit');
+      } else {
+        playSfx('flip');
+      }
+
+      document.getElementById('stage-revealed-count').textContent = currentPackSession.revealedCount;
+      appendCardToStageGrid(cardObj);
+      refreshPackUnsoldValueButton();
+      renderStackTopCard();
+    }
+
+    function revealAllCards() {
+      if (!currentPackSession) return;
+      currentPackSession.isRipped = true;
+      document.getElementById('sealed-pack-wrapper').classList.add('hidden');
+      document.getElementById('interactive-stack-stage').classList.add('hidden');
+      document.getElementById('btn-rip-pack').classList.add('hidden');
+      document.getElementById('btn-reveal-next').classList.add('hidden');
+      document.getElementById('btn-reveal-all').classList.add('hidden');
+      document.getElementById('btn-sell-pack-pulls').classList.remove('hidden');
+
+      currentPackSession.nextIndex = currentPackSession.cards.length;
+      currentPackSession.revealedCount = currentPackSession.cards.length;
+      document.getElementById('stage-revealed-count').textContent = currentPackSession.cards.length;
+
+      playSfx('hit');
+      renderStageGrid();
+      finalizePackSummary();
+
+      // Celebrate the single best pull in the pack (one animation, not dozens in a row)
+      const bigPulls = currentPackSession.cards.filter(c => FX_RANK[c.pokemon.rarity] > 0);
+      if (bigPulls.length) {
+        const best = bigPulls.reduce((a, b) => (FX_RANK[b.pokemon.rarity] > FX_RANK[a.pokemon.rarity] ? b : a));
+        playRarityCelebration(best, bigPulls.length - 1);
+      }
+    }
+
+    function setStageFilter(mode) {
+      stageFilter = mode;
+      document.getElementById('stage-flt-all').className = mode === 'all'
+        ? 'px-3 py-1 rounded-lg text-xs font-bold bg-amber-500 text-slate-950'
+        : 'px-3 py-1 rounded-lg text-xs font-bold bg-slate-800 text-slate-300';
+      document.getElementById('stage-flt-hits').className = mode === 'hits'
+        ? 'px-3 py-1 rounded-lg text-xs font-bold bg-amber-500 text-slate-950'
+        : 'px-3 py-1 rounded-lg text-xs font-bold bg-slate-800 text-slate-300';
+      renderStageGrid();
+    }
+
+    function appendCardToStageGrid(cardObj) {
+      if (stageFilter === 'hits' && cardObj.pokemon.rarity === 'Common' && cardObj.modKey === 'NORMAL') return;
+      const grid = document.getElementById('pack-cards-grid');
+      const wrap = document.createElement('div');
+      wrap.className = 'animate-reveal';
+      wrap.innerHTML = renderCardHTML(cardObj.pokemon, cardObj.modKey, {
+        count: cardObj.soldFromPack ? 0 : 1
+      });
+      grid.appendChild(wrap);
+    }
+
+    function renderStageGrid() {
+      if (!currentPackSession) return;
+      const grid = document.getElementById('pack-cards-grid');
+      const list = currentPackSession.cards.filter(c => {
+        if (stageFilter === 'hits') {
+          return c.pokemon.rarity !== 'Common' || c.modKey !== 'NORMAL';
+        }
+        return true;
+      });
+      grid.innerHTML = list.map(c => renderCardHTML(c.pokemon, c.modKey, {
+        count: c.soldFromPack ? 0 : 1
+      })).join('');
+    }
+
+    function refreshPackUnsoldValueButton() {
+      if (!currentPackSession) return;
+      const unsoldVal = currentPackSession.cards
+        .filter(c => !c.soldFromPack)
+        .reduce((sum, c) => sum + c.value, 0);
+      document.getElementById('stage-pack-value').textContent = `$${unsoldVal.toFixed(2)}`;
+    }
+
+    function sellCurrentPackPulls() {
+      if (!currentPackSession) return;
+      let earned = 0;
+      let countSold = 0;
+
+      currentPackSession.cards.forEach(c => {
+        if (!c.soldFromPack) {
+          const invKey = `${c.pokemon.id}_${c.modKey}`;
+          if ((Number(state.inventory[invKey]) || 0) > 0) {
+            state.inventory[invKey] = Number(state.inventory[invKey]) - 1;
+            if (state.inventory[invKey] <= 0) delete state.inventory[invKey];
+            earned += c.value;
+            countSold++;
+            c.soldFromPack = true;
+          }
+        }
+      });
+
+      if (countSold <= 0) {
+        showToast('No unsold cards remaining from this pack.', 'info');
+        return;
+      }
+
+      state.cash = Number((state.cash + earned).toFixed(2));
+      playSfx('coin');
+      showToast(`Sold ${countSold} pack card${countSold === 1 ? '' : 's'} for $${earned.toFixed(2)}!`, 'success');
+      saveState();
+      refreshPackUnsoldValueButton();
+      renderStageGrid();
+    }
+
+    function finalizePackSummary() {
+      if (!currentPackSession) return;
+      const { cards, capTrimmed } = currentPackSession;
+      const totalVal = cards.reduce((sum, c) => sum + c.value, 0);
+      const mythCount = cards.filter(c => c.pokemon.rarity === 'Mythical').length;
+      const legCount = cards.filter(c => c.pokemon.rarity === 'Legendary').length;
+      const starterCount = cards.filter(c => c.pokemon.rarity === 'Starter').length;
+      const modCount = cards.filter(c => c.modKey !== 'NORMAL').length;
+
+      document.getElementById('stage-summary-bar').classList.remove('hidden');
+      document.getElementById('summary-total-val').textContent = `$${totalVal.toFixed(2)}`;
+      document.getElementById('summary-myth-count').textContent = mythCount;
+      document.getElementById('summary-leg-count').textContent = legCount;
+      document.getElementById('summary-starter-count').textContent = starterCount;
+      document.getElementById('summary-mod-count').textContent = modCount;
+      document.getElementById('summary-cap-notice').textContent = capTrimmed > 0
+        ? `Outlier cap converted ${capTrimmed} excess rare roll(s) to Common.`
+        : 'All cards kept in your binder.';
+
+      if (cards.length >= 50) {
+        document.getElementById('stage-filter-bar').classList.remove('hidden');
+      }
+      refreshPackUnsoldValueButton();
+    }
+
+    function closePackStage() {
+      document.getElementById('pack-opening-stage').classList.add('hidden');
+      currentPackSession = null;
+    }
+
+    /*************************************************************************
+     * 5. PACK SHOP, BINDER, SIDE SHOP & BATTLE ARENA RENDERERS
+     *************************************************************************/
+    function renderPackShop() {
+      const grid = document.getElementById('pack-shop-grid');
+      if (!grid) return;
+
+      const boxStatus = getBoosterBoxUnlockStatus();
+
+      grid.innerHTML = PACK_TIERS.map(pack => {
+        const isBox = pack.id === 'booster_box';
+        const locked = isBox && !boxStatus.unlocked;
+        const canAfford = state.cash >= pack.price;
+
+        return `
+          <div class="group rounded-3xl bg-gradient-to-b ${pack.gradient} border ${pack.accent} p-5 flex flex-col justify-between shadow-xl relative overflow-hidden">
+            <div>
+              <div class="flex items-center justify-between gap-2 mb-3">
+                <span class="px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase ${pack.badgeColor}">${pack.cards} Cards</span>
+                <span class="font-display font-extrabold text-xl text-emerald-400">$${pack.price}</span>
+              </div>
+
+              <div class="h-36 rounded-2xl bg-slate-950/65 border border-white/10 flex items-center justify-center p-3 mb-4">
+                ${renderPackArtworkHTML(pack, 'w-24 h-32')}
+              </div>
+
+              <h3 class="font-display font-extrabold text-xl text-white">${pack.name}</h3>
+              <p class="text-xs text-slate-400 mt-0.5">${pack.subtitle}</p>
+
+              <div class="mt-3 pt-3 border-t border-white/10 text-[11px] text-slate-300 space-y-1">
+                <div>Max Legendaries: <strong class="text-amber-300">${pack.maxLegendary}</strong></div>
+                <div>Max Mythicals: <strong class="text-fuchsia-300">${pack.maxMythical}</strong></div>
+              </div>
+
+              ${locked ? `
+                <div class="mt-3 p-2.5 rounded-xl bg-slate-950/85 border border-rose-500/40 text-[11px] text-rose-200 space-y-1">
+                  <div class="font-bold text-rose-300">🔒 Unlock Requirements:</div>
+                  <div>• Arena Wins: <strong>${boxStatus.wins}/${boxStatus.winReq}</strong></div>
+                  <div>• Pokédex: <strong>${boxStatus.dexCount}/${boxStatus.dexReqCount}</strong> (50%)</div>
+                  <div>• Shiny Legendaries: <strong>${boxStatus.shinyLegCount}/${boxStatus.shinyLegReq}</strong> ${boxStatus.hasShinyLeg ? '✅' : ''}</div>
+                  <div>• Shiny EX Mythical: <strong>${boxStatus.shinyMythExCount}/${boxStatus.shinyMythExReq}</strong> ${boxStatus.hasShinyMythEx ? '✅' : ''}</div>
+                </div>
+              ` : ''}
+            </div>
+
+            <button
+              onclick="buyAndOpenPack('${pack.id}')"
+              ${locked || !canAfford ? 'disabled' : ''}
+              class="mt-4 w-full py-2.5 px-4 rounded-xl font-display font-extrabold text-sm uppercase tracking-wide transition ${
+                locked
+                  ? 'bg-slate-800/90 text-slate-500 cursor-not-allowed'
+                  : canAfford
+                    ? 'bg-amber-500 hover:bg-amber-400 text-slate-950 shadow-lg shadow-amber-500/20'
+                    : 'bg-slate-800 text-slate-500 cursor-not-allowed'
+              }"
+            >
+              ${locked ? 'Locked' : canAfford ? `Buy for $${pack.price}` : `Need $${pack.price}`}
+            </button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function renderBinder() {
+      const grid = document.getElementById('binder-grid');
+      if (!grid) return;
+
+      const rarityFilter = document.getElementById('filter-rarity')?.value || 'ALL';
+      const modFilter = document.getElementById('filter-modifier')?.value || 'ALL';
+      const sortBy = document.getElementById('sort-binder')?.value || 'value-desc';
+
+      const allVariants = getOwnedVariantsList();
+      const totalCards = allVariants.reduce((sum, v) => sum + v.count, 0);
+      const totalVal = allVariants.reduce((sum, v) => sum + v.totalValue, 0);
+      const dupeVal = calculateDuplicatesValue();
+
+      document.getElementById('binder-total-cards').textContent = totalCards;
+      document.getElementById('binder-unique-variants').textContent = allVariants.length;
+      document.getElementById('binder-total-val').textContent = `$${totalVal.toFixed(2)}`;
+      document.getElementById('binder-dupe-val').textContent = `$${dupeVal.toFixed(2)}`;
+
+      let filtered = allVariants.filter(item => {
+        if (rarityFilter !== 'ALL' && item.pokemon.rarity !== rarityFilter) return false;
+        if (modFilter !== 'ALL' && item.mod.key !== modFilter) return false;
+        return true;
+      });
+
+      filtered.sort((a, b) => {
+        if (sortBy === 'count-desc') return b.count - a.count || b.unitValue - a.unitValue;
+        if (sortBy === 'dex-asc') return a.pokemon.id - b.pokemon.id;
+        return b.unitValue - a.unitValue || b.count - a.count;
+      });
+
+      if (!filtered.length) {
+        grid.innerHTML = `
+          <div class="col-span-full bg-slate-900/70 border border-slate-800 rounded-2xl p-10 text-center space-y-3">
+            <p class="text-slate-300 font-semibold">No cards match your current binder filter yet.</p>
+            <button onclick="switchTab('shop')" class="px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold text-sm">Go Open Packs</button>
+          </div>
+        `;
+        return;
+      }
+
+      grid.innerHTML = filtered.map(item => renderCardHTML(item.pokemon, item.mod.key, {
+        count: item.count,
+        showSellBtn: true,
+        cardKey: item.key
+      })).join('');
+    }
+
+    function getCurrentDayIndex() {
+      const realDay = Math.floor(Date.now() / 86400000);
+      return realDay + (Number(state.simulatedDayOffset) || 0);
+    }
+
+    function claimDailyLogin() {
+      const today = getCurrentDayIndex();
+      if (state.lastDailyClaimDay === today) {
+        showToast('You already claimed today\'s $25 login reward! Use "Sim Next Day" or return tomorrow.', 'info');
+        return;
+      }
+
+      if (state.lastDailyClaimDay === today - 1) {
+        state.dailyStreak = (Number(state.dailyStreak) || 0) + 1;
+      } else {
+        state.dailyStreak = 1;
+      }
+      state.lastDailyClaimDay = today;
+
+      let reward = 25;
+      let streakMsg = '';
+      if (state.dailyStreak >= 7) {
+        reward += 50;
+        streakMsg = ' + $50 7-Day Streak Bonus!';
+        state.dailyStreak = 0;
+      }
+
+      state.cash = Number((state.cash + reward).toFixed(2));
+      playSfx('coin');
+      showToast(`Claimed $${reward.toFixed(2)} Daily Login${streakMsg}`, 'success');
+      saveState();
+      renderSideShopAndArena();
+    }
+
+    function simulateNextDay() {
+      state.simulatedDayOffset = (Number(state.simulatedDayOffset) || 0) + 1;
+      showToast('Simulated advancing to the next day!', 'info');
+      saveState();
+      renderSideShopAndArena();
+    }
+
+    function claimPullMilestone() {
+      const earnedMilestones = Math.floor((Number(state.totalCardsOpened) || 0) / 100);
+      const unclaimed = earnedMilestones - (Number(state.milestonesClaimed) || 0);
+      if (unclaimed <= 0) return;
+
+      // Capped at $25 per milestone claim
+      state.milestonesClaimed = (Number(state.milestonesClaimed) || 0) + 1;
+      const prize = 25;
+      state.cash = Number((state.cash + prize).toFixed(2));
+      playSfx('coin');
+      showToast(`Claimed $25.00 Pull Milestone reward!`, 'success');
+      saveState();
+      renderSideShopAndArena();
+    }
+
+    function selectBattleFighter(key) {
+      selectedFighterKey = key;
+      playSfx('flip');
+      renderSideShopAndArena();
+    }
+
+    /* Adaptive challenger: if you've won more than 85% of your recent battles, the AI toughens up. */
+    const AI_HISTORY_SIZE = 20;
+    const AI_MIN_BATTLES = 8;
+    const AI_WIN_RATE_LIMIT = 0.85;
+    function getArenaDifficulty() {
+      const hist = Array.isArray(state.battleHistory) ? state.battleHistory.slice(-AI_HISTORY_SIZE) : [];
+      const winRate = hist.length ? hist.filter(Boolean).length / hist.length : 0;
+      const hardened = hist.length >= AI_MIN_BATTLES && winRate > AI_WIN_RATE_LIMIT;
+      return {
+        hardened,
+        winRate,
+        sample: hist.length,
+        cpMult: hardened ? 1.12 : 1,
+        modKeys: hardened ? ['NORMAL', 'EX', 'EX', 'SHINY', 'SHINY'] : ['NORMAL', 'NORMAL', 'NORMAL', 'EX', 'SHINY']
+      };
+    }
+
+    function startCardBattle() {
+      const roster = getOwnedVariantsList().sort((a, b) => b.cp - a.cp);
+      const fighter = roster.find(r => r.key === selectedFighterKey) || roster[0];
+      if (!fighter) {
+        showToast('Open a pack first so you have cards to battle!', 'warn');
+        return;
+      }
+
+      const aiPokemon = POKEMON_CATALOG[Math.floor(Math.random() * POKEMON_CATALOG.length)];
+      const difficulty = getArenaDifficulty();
+      const aiModKeys = difficulty.modKeys;
+      const aiModKey = aiModKeys[Math.floor(Math.random() * aiModKeys.length)];
+      const aiMod = MODIFIERS[aiModKey];
+      const aiValue = getCardUnitValue(aiPokemon, aiModKey);
+      const aiCp = Math.round(((aiPokemon.hp || 70) * aiMod.mult * 0.88 + aiValue * 1.6 + (Math.random() * 45 - 20)) * difficulty.cpMult);
+
+      const won = fighter.cp >= aiCp;
+      if (!Array.isArray(state.battleHistory)) state.battleHistory = [];
+      state.battleHistory.push(won);
+      if (state.battleHistory.length > AI_HISTORY_SIZE) state.battleHistory = state.battleHistory.slice(-AI_HISTORY_SIZE);
+      if (won) {
+        state.arenaWins = (Number(state.arenaWins) || 0) + 1;
+        state.cash = Number((state.cash + 30).toFixed(2));
+        playSfx('ultra');
+        showToast(`Victory! ${fighter.pokemon.name} (${fighter.cp} CP) defeated ${aiPokemon.name} (${aiCp} CP) for +$30.00!`, 'success');
+      } else {
+        state.arenaLosses = (Number(state.arenaLosses) || 0) + 1;
+        playSfx('flip');
+        showToast(`${aiPokemon.name} (${aiCp} CP) edged out ${fighter.pokemon.name} (${fighter.cp} CP). Try a stronger card!`, 'warn');
+      }
+
+      document.getElementById('battle-ai-slot').innerHTML = `
+        <div class="w-full flex flex-col items-center">
+          ${renderCardHTML(aiPokemon, aiModKey, {})}
+          <span class="mt-2 text-xs font-extrabold text-rose-300">Opponent CP: ${aiCp}</span>
+        </div>
+      `;
+
+      const nextDifficulty = getArenaDifficulty();
+      const pct = Math.round(nextDifficulty.winRate * 100);
+      const difficultyNote = difficulty.hardened
+        ? `<div class="mt-1 text-[11px] text-orange-300 font-semibold">🔥 Hardened Challenger — you've been winning ${Math.round(difficulty.winRate * 100)}% of recent battles, so the AI brought stronger cards (+12% CP).</div>`
+        : nextDifficulty.hardened
+          ? `<div class="mt-1 text-[11px] text-orange-300 font-semibold">⚠️ You're winning ${pct}% of recent battles — the next challenger will be tougher.</div>`
+          : '';
+      document.getElementById('battle-log-box').innerHTML = (won
+        ? `<span class="text-emerald-300 font-bold">🏆 ${fighter.pokemon.name} (${fighter.cp} CP) beat ${aiPokemon.name} (${aiCp} CP) — Earned +$30.00!</span>`
+        : `<span class="text-rose-300 font-bold">💥 ${aiPokemon.name} (${aiCp} CP) defeated ${fighter.pokemon.name} (${fighter.cp} CP) — No prize this round.</span>`) + difficultyNote;
+
+      saveState();
+      renderSideShopAndArena();
+    }
+
+    function renderSideShopAndArena() {
+      const streakGrid = document.getElementById('streak-days-grid');
+      const today = getCurrentDayIndex();
+      const claimedToday = state.lastDailyClaimDay === today;
+      const activeStreak = Number(state.dailyStreak) || 0;
+
+      document.getElementById('streak-counter-badge').textContent = `Streak: ${activeStreak} / 7 Days`;
+      if (streakGrid) {
+        streakGrid.innerHTML = Array.from({ length: 7 }, (_, idx) => {
+          const dayNum = idx + 1;
+          const completed = idx < activeStreak;
+          const isSeven = dayNum === 7;
+          return `
+            <div class="rounded-xl p-2 text-center border ${completed ? 'bg-emerald-500/20 border-emerald-400 text-emerald-200' : 'bg-slate-950 border-slate-800 text-slate-400'}">
+              <div class="text-[10px] font-bold">D${dayNum}</div>
+              <div class="text-xs font-extrabold mt-0.5">${isSeven ? '+$50' : '$25'}</div>
+            </div>
+          `;
+        }).join('');
+      }
+
+      const claimBtn = document.getElementById('btn-claim-daily');
+      if (claimBtn) {
+        claimBtn.textContent = claimedToday ? '✅ Daily Login Claimed Today' : '🎁 Claim Daily Login ($25)';
+        claimBtn.disabled = claimedToday;
+        claimBtn.className = claimedToday
+          ? 'flex-1 py-3 px-4 rounded-xl bg-slate-800 text-slate-400 font-bold text-sm cursor-not-allowed'
+          : 'flex-1 py-3 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm transition shadow-lg shadow-emerald-500/20';
+      }
+
+      const opened = Number(state.totalCardsOpened) || 0;
+      const earnedMilestones = Math.floor(opened / 100);
+      const unclaimed = Math.max(0, earnedMilestones - (Number(state.milestonesClaimed) || 0));
+      const progressInCycle = opened % 100;
+      const pct = unclaimed > 0 ? 100 : progressInCycle;
+
+      document.getElementById('milestone-status-text').textContent = `${opened} Cards Opened`;
+      document.getElementById('milestone-pct-label').textContent = `${pct}%`;
+      document.getElementById('milestone-progress-bar').style.width = `${pct}%`;
+      document.getElementById('milestone-unclaimed-note').textContent = unclaimed > 0
+        ? `You have ${unclaimed} milestone reward(s) ready to claim ($25 per claim)!`
+        : `${100 - progressInCycle} more cards until your next $25 milestone.`;
+
+      const mileBtn = document.getElementById('btn-claim-milestone');
+      if (mileBtn) {
+        if (unclaimed > 0) {
+          mileBtn.disabled = false;
+          mileBtn.textContent = `🎉 Claim $25.00 Milestone Reward (${unclaimed} Ready)`;
+          mileBtn.className = 'w-full py-3 px-4 rounded-xl bg-gradient-to-r from-purple-500 to-amber-400 hover:opacity-95 text-slate-950 font-extrabold text-sm transition shadow-lg';
+        } else {
+          mileBtn.disabled = true;
+          mileBtn.textContent = '🔒 Reach 100 Cards to Claim $25';
+          mileBtn.className = 'w-full py-3 px-4 rounded-xl bg-slate-800 text-slate-500 font-extrabold text-sm transition cursor-not-allowed';
+        }
+      }
+
+      document.getElementById('arena-record').textContent = `${state.arenaWins || 0}W - ${state.arenaLosses || 0}L`;
+
+      const roster = getOwnedVariantsList().sort((a, b) => b.cp - a.cp).slice(0, 12);
+      if (!roster.some(r => r.key === selectedFighterKey)) {
+        selectedFighterKey = roster[0]?.key || null;
+      }
+      const chosen = roster.find(r => r.key === selectedFighterKey) || null;
+
+      const playerSlot = document.getElementById('battle-player-slot');
+      const startBattleBtn = document.getElementById('btn-start-battle');
+
+      if (chosen) {
+        playerSlot.innerHTML = `
+          ${renderCardHTML(chosen.pokemon, chosen.mod.key, { count: chosen.count })}
+          <span class="mt-2 text-xs font-extrabold text-sky-300">Your CP: ${chosen.cp}</span>
+        `;
+        startBattleBtn.disabled = false;
+        startBattleBtn.textContent = '⚔️ Battle for $30.00';
+        startBattleBtn.className = 'w-full max-w-xs py-3.5 px-6 rounded-xl bg-gradient-to-r from-indigo-500 to-amber-500 hover:from-indigo-400 hover:to-amber-400 text-slate-950 font-extrabold text-base transition shadow-lg cursor-pointer';
+      } else {
+        playerSlot.innerHTML = `<p class="text-sm text-slate-500">Open a pack to pull cards for battle!</p>`;
+        startBattleBtn.disabled = true;
+        startBattleBtn.textContent = 'No Cards Yet';
+        startBattleBtn.className = 'w-full max-w-xs py-3.5 px-6 rounded-xl bg-slate-800 text-slate-500 font-extrabold text-base cursor-not-allowed';
+      }
+
+      const rosterGrid = document.getElementById('battle-roster-grid');
+      if (rosterGrid) {
+        if (!roster.length) {
+          rosterGrid.innerHTML = `<p class="col-span-full text-xs text-slate-500">Your binder is empty. Rip a pack in the Pack Shop first!</p>`;
+        } else {
+          rosterGrid.innerHTML = roster.map(item => {
+            const isSelected = item.key === selectedFighterKey;
+            return `
+              <button onclick="selectBattleFighter('${item.key}')" class="p-2.5 rounded-xl border text-left transition ${isSelected ? 'bg-sky-950/60 border-sky-400 ring-2 ring-sky-400/40' : 'bg-slate-950/80 border-slate-800 hover:border-slate-600'}">
+                <div class="text-xs font-extrabold text-white truncate">${item.pokemon.name}</div>
+                <div class="text-[10px] text-slate-400">${item.mod.label} • ×${item.count}</div>
+                <div class="text-xs font-display font-bold text-amber-300 mt-1">${item.cp} CP</div>
+              </button>
+            `;
+          }).join('');
+        }
+      }
+    }
+
+    /*************************************************************************
+     * 6. MODALS, CUSTOM ART STUDIO & HEADER STATS
+     *************************************************************************/
+    let pendingConfirmAction = null;
+    function openConfirmModal(title, message, onConfirm) {
+      document.getElementById('confirm-title').textContent = title;
+      document.getElementById('confirm-message').textContent = message;
+      pendingConfirmAction = onConfirm;
+      const yesBtn = document.getElementById('confirm-yes-btn');
+      yesBtn.onclick = () => {
+        const fn = pendingConfirmAction;
+        closeConfirmModal();
+        if (typeof fn === 'function') fn();
+      };
+      document.getElementById('confirm-modal').classList.remove('hidden');
+    }
+
+    function closeConfirmModal() {
+      pendingConfirmAction = null;
+      document.getElementById('confirm-modal').classList.add('hidden');
+    }
+
+    function promptResetSave() {
+      openConfirmModal(
+        'Reset Game Save?',
+        'This will reset your Cash back to $120.00 and clear your binder, milestones, and battle record.',
+        () => {
+          localStorage.removeItem(STORAGE_KEY);
+          state = JSON.parse(JSON.stringify(DEFAULT_STATE));
+          currentPackSession = null;
+          selectedFighterKey = null;
+          document.getElementById('pack-opening-stage').classList.add('hidden');
+          saveState();
+          renderPackShop();
+          renderBinder();
+          renderSideShopAndArena();
+          showToast('Save reset to $120.00 starting budget.', 'info');
+        }
+      );
+    }
+
+    function openOddsModal() {
+      document.getElementById('odds-modal').classList.remove('hidden');
+    }
+
+    function closeOddsModal() {
+      document.getElementById('odds-modal').classList.add('hidden');
+    }
+
+    function openCustomArtModal() {
+      const select = document.getElementById('custom-art-pokemon-select');
+      if (select && select.options.length === 0) {
+        select.innerHTML = POKEMON_CATALOG.map(p =>
+          `<option value="${p.id}">#${String(p.id).padStart(4, '0')} ${p.name} (${p.rarity})</option>`
+        ).join('');
+      }
+      renderCustomArtOverridesList();
+      previewCustomArtSelection();
+      document.getElementById('custom-art-modal').classList.remove('hidden');
+    }
+
+    function closeCustomArtModal() {
+      document.getElementById('custom-art-modal').classList.add('hidden');
+    }
+
+    function previewCustomArtSelection() {
+      const id = Number(document.getElementById('custom-art-pokemon-select')?.value || 1);
+      const pokemon = getPokemonById(id);
+      const box = document.getElementById('custom-art-preview-box');
+      const label = document.getElementById('custom-art-status-label');
+      const urlInput = document.getElementById('custom-art-url-input');
+
+      const existing = state.customArt && state.customArt[id];
+      if (urlInput) {
+        urlInput.value = existing && !existing.startsWith('data:') ? existing : '';
+      }
+
+      if (box) {
+        box.innerHTML = renderPokemonImageHTML(pokemon, 'NORMAL', 'w-36 h-36');
+      }
+      if (label) {
+        label.textContent = existing
+          ? `Using Custom Artwork for ${pokemon.name}`
+          : `Using Official Pokédex Artwork for ${pokemon.name}`;
+      }
+    }
+
+    function handleCustomArtFileUpload(event) {
+      const file = event.target.files && event.target.files[0];
+      if (!file) return;
+      const id = Number(document.getElementById('custom-art-pokemon-select')?.value || 1);
+      const reader = new FileReader();
+      reader.onload = () => {
+        state.customArt[id] = reader.result;
+        saveState();
+        renderCustomArtOverridesList();
+        previewCustomArtSelection();
+        showToast(`Uploaded custom art for ${getPokemonById(id).name}!`, 'success');
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function applyCustomArtUrl() {
+      const id = Number(document.getElementById('custom-art-pokemon-select')?.value || 1);
+      const url = (document.getElementById('custom-art-url-input')?.value || '').trim();
+      if (!url) {
+        showToast('Please paste an image URL first.', 'warn');
+        return;
+      }
+      state.customArt[id] = url;
+      saveState();
+      renderCustomArtOverridesList();
+      previewCustomArtSelection();
+      showToast(`Applied custom URL art for ${getPokemonById(id).name}!`, 'success');
+    }
+
+    function clearSelectedCustomArt() {
+      const id = Number(document.getElementById('custom-art-pokemon-select')?.value || 1);
+      if (state.customArt && state.customArt[id]) {
+        delete state.customArt[id];
+        saveState();
+        renderCustomArtOverridesList();
+        previewCustomArtSelection();
+        showToast(`Restored official art for ${getPokemonById(id).name}.`, 'info');
+      }
+    }
+
+    function renderCustomArtOverridesList() {
+      const container = document.getElementById('custom-art-active-list');
+      const countEl = document.getElementById('custom-art-count');
+      if (!container || !countEl) return;
+
+      const entries = Object.keys(state.customArt || {});
+      countEl.textContent = entries.length;
+      if (!entries.length) {
+        container.innerHTML = 'No custom artwork overrides active yet.';
+        return;
+      }
+
+      container.innerHTML = entries.map(idStr => {
+        const p = getPokemonById(Number(idStr));
+        return `<span class="px-2.5 py-1 rounded-lg bg-indigo-950 border border-indigo-500/40 text-indigo-200 font-semibold">#${p.id} ${p.name}</span>`;
+      }).join('');
+    }
+
+    function updateAllUI() {
+      const variants = getOwnedVariantsList();
+      const netWorth = variants.reduce((sum, v) => sum + v.totalValue, 0);
+      const totalCards = variants.reduce((sum, v) => sum + v.count, 0);
+      const uniqueDexIds = new Set(variants.map(v => v.pokemon.id));
+      const dupeVal = calculateDuplicatesValue();
+
+      document.getElementById('stat-cash').textContent = `$${(Number(state.cash) || 0).toFixed(2)}`;
+      document.getElementById('stat-networth').textContent = `$${netWorth.toFixed(2)}`;
+      document.getElementById('stat-dex').textContent = `${uniqueDexIds.size}/${TOTAL_DEX_COUNT}`;
+      document.getElementById('stat-opened').textContent = state.totalCardsOpened || 0;
+      document.getElementById('badge-binder-count').textContent = totalCards;
+      document.getElementById('quick-dupe-val').textContent = `$${dupeVal.toFixed(0)}`;
+      document.getElementById('btn-sound').textContent = state.soundEnabled ? '🔊' : '🔇';
+
+      const earnedMilestones = Math.floor((Number(state.totalCardsOpened) || 0) / 100);
+      const unclaimed = earnedMilestones - (Number(state.milestonesClaimed) || 0);
+      const claimReadyToday = state.lastDailyClaimDay !== getCurrentDayIndex();
+      const badgeEl = document.getElementById('badge-rewards-ready');
+      if (badgeEl) {
+        if (unclaimed > 0 || claimReadyToday) {
+          badgeEl.classList.remove('hidden');
+        } else {
+          badgeEl.classList.add('hidden');
+        }
+      }
+
+      renderPackShop();
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      updateAllUI();
+      renderPackShop();
+      renderSideShopAndArena();
+      hydrateAll1025PokemonNames();
+    });
+  </script>
+</body>
+</html>
